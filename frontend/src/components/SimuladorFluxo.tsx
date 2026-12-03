@@ -19,26 +19,43 @@ const PAUSA = 2200
 
 export function SimuladorFluxo() {
   const [passo, setPasso] = useState(-1)
+  // Estado próprio da reprodução: liga ao iniciar e desliga ao terminar OU ao ser interrompida.
+  const [rodando, setRodando] = useState(false)
   const timer = useRef<number | null>(null)
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
   }, [])
 
-  const rodar = () => {
+  const interromper = () => {
     if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    setRodando(false)
+  }
+
+  const irPara = (p: number) => {
+    interromper()
+    setPasso(Math.max(0, Math.min(etapas.length - 1, p)))
+  }
+
+  const rodar = () => {
+    interromper()
+    setRodando(true)
     let i = 0
     const avancar = () => {
       setPasso(i)
       i === etapas.length - 1 ? som.vitoria() : som.clique()
       i++
       if (i < etapas.length) timer.current = window.setTimeout(avancar, PAUSA)
+      else {
+        timer.current = null
+        setRodando(false)
+      }
     }
     avancar()
   }
 
   const atual = passo >= 0 ? etapas[passo] : null
-  const rodando = passo >= 0 && passo < etapas.length - 1
 
   return (
     <div className="space-y-3 border-2 border-magenta/70 bg-black/60 p-3">
@@ -50,8 +67,8 @@ export function SimuladorFluxo() {
           </button>
           {passo >= 0 && (
             <>
-              <button className="btn-ghost" disabled={passo <= 0} onClick={() => { if (timer.current) clearTimeout(timer.current); setPasso((p) => Math.max(0, p - 1)) }}>◀</button>
-              <button className="btn-ghost" disabled={passo >= etapas.length - 1} onClick={() => { if (timer.current) clearTimeout(timer.current); setPasso((p) => Math.min(etapas.length - 1, p + 1)) }}>▶</button>
+              <button className="btn-ghost" disabled={passo <= 0} onClick={() => irPara(passo - 1)}>◀</button>
+              <button className="btn-ghost" disabled={passo >= etapas.length - 1} onClick={() => irPara(passo + 1)}>▶</button>
             </>
           )}
         </div>
@@ -72,7 +89,7 @@ export function SimuladorFluxo() {
             const ativo = i === passo
             const feito = i < passo
             return (
-              <g key={e.nome} style={{ cursor: 'pointer' }} onClick={() => { if (timer.current) clearTimeout(timer.current); som.clique(); setPasso(i) }}>
+              <g key={e.nome} style={{ cursor: 'pointer' }} onClick={() => { som.clique(); irPara(i) }}>
                 <rect
                   x={e.x - 26} y={33} width="52" height="44"
                   fill={ativo ? e.cor : '#0b120b'}

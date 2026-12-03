@@ -7,7 +7,9 @@ import { som } from '../sons'
 // mudanças de estado em linhas de log estilo terminal. Mostra a C2 (health + métricas do
 // Actuator) e o efeito do consumer do RabbitMQ (unidadesVendidas / precisaReposicao).
 
-type Tipo = 'sistema' | 'api' | 'rabbit' | 'alerta' | 'estorno'
+// 'rabbit'/'estorno' só para o que vem do consumer (delta de unidadesVendidas);
+// 'estoque' para mudanças síncronas (baixa na compra, devolução no estorno, saída do alerta).
+type Tipo = 'sistema' | 'api' | 'rabbit' | 'alerta' | 'estorno' | 'estoque'
 interface Linha {
   id: number
   hora: string
@@ -21,6 +23,7 @@ const corTipo: Record<Tipo, string> = {
   rabbit: 'text-fosforo',
   alerta: 'text-magenta',
   estorno: 'text-ambar',
+  estoque: 'text-[#b8ffb0]',
 }
 const prefixo: Record<Tipo, string> = {
   sistema: '[SISTEMA]',
@@ -28,26 +31,38 @@ const prefixo: Record<Tipo, string> = {
   rabbit: '[RabbitMQ]',
   alerta: '[REPOSIÇÃO]',
   estorno: '[RabbitMQ]',
+  estoque: '[ESTOQUE]',
 }
 
 const INTERVALO = 1500
 const agora = () => new Date().toLocaleTimeString('pt-BR')
 
 // Health e métricas do Actuator, pelo mesmo proxy /api do Vite.
+// 200 = UP; 503 = algum componente DOWN (o corpo ainda diz qual). Qualquer outra coisa é falha de coleta.
 async function buscarHealth() {
   const r = await fetch('/api/actuator/health')
+  if (r.status !== 200 && r.status !== 503) throw new Error(`health respondeu ${r.status}`)
   return (await r.json()) as { status: string; components?: Record<string, { status: string }> }
 }
 async function buscarMetrica(resultado: string) {
   const r = await fetch(`/api/actuator/metrics/gamestore.compras?tag=resultado:${resultado}`)
-  if (!r.ok) return 0 // a métrica só existe depois da primeira compra com esse resultado
+  // 404 = o contador ainda não existe (nenhuma compra com esse resultado desde que a API subiu).
+  if (r.status === 404) return 0
+  if (!r.ok) throw new Error(`métrica ${resultado} respondeu ${r.status}`)
   const j = (await r.json()) as { measurements: { statistic: string; value: number }[] }
   return j.measurements.find((m) => m.statistic === 'COUNT')?.value ?? 0
 }
 
+// Um ciclo só: lê produtos e depois compras no mesmo tick, para comparar os dois com
+// a mesma fotografia e emitir as linhas na ordem certa (rota primeiro, consumer depois).
+async function buscarEstado() {
+  const produtos = await api.listarProdutos()
+  const compras = await api.listarCompras()
+  return { produtos, compras }
+}
+
 export function AoVivoPage() {
-  const produtos = useQuery({ queryKey: ['aovivo', 'produtos'], queryFn: () => api.listarProdutos(), refetchInterval: INTERVALO })
-  const compras = useQuery({ queryKey: ['aovivo', 'compras'], queryFn: () => api.listarCompras(), refetchInterval: INTERVALO })
+  const estado = useQuery({ queryKey: ['aovivo', 'estado'], queryFn: buscarEstado, refetchInterval: INTERVALO })
   const health = useQuery({ queryKey: ['aovivo', 'health'], queryFn: buscarHealth, refetchInterval: 3000, retry: false })
   const metricas = useQuery({
     queryKey: ['aovivo', 'metricas'],
@@ -57,6 +72,7 @@ export function AoVivoPage() {
       r3: await buscarMetrica('r3_sem_saldo'),
     }),
     refetchInterval: 3000,
+    retry: false,
   })
 
   const [linhas, setLinhas] = useState<Linha[]>([])
@@ -69,78 +85,83 @@ export function AoVivoPage() {
 
   const log = (tipo: Tipo, txt: string) =>
     setLinhas((ls) => [...ls.slice(-199), { id: ++seq.current, hora: agora(), tipo, txt }])
-  // As duas consultas chegam juntas; o efeito do consumer aparece um instante depois da
-  // linha da rota, na mesma ordem em que acontece de verdade.
-  const depois = (f: () => void) => window.setTimeout(f, 600)
 
-  // Compras novas e estornos (lado síncrono, a resposta da rota).
   useEffect(() => {
-    if (!compras.data) return
-    const atual = new Map(compras.data.map((c) => [c.id, c]))
-    const antes = antesCompras.current
-    if (antes) {
-      for (const c of compras.data) {
-        const old = antes.get(c.id)
+    if (!estado.data) return
+    const { produtos, compras } = estado.data
+
+    // 1) Lado síncrono: compras novas e estornos (resposta da rota).
+    const antesC = antesCompras.current
+    if (antesC) {
+      for (const c of compras) {
+        const old = antesC.get(c.id)
         if (!old) {
           log('api', `POST /compra → 200 · compra #${c.id} de ${c.clienteNome}, ${brl(c.valorTotal)} (commit feito, evento a caminho)`)
-        } else if (!old.estornada && c.estornada) {
+        }
+        // Vale também para compra criada e estornada entre duas leituras (já aparece estornada).
+        if (c.estornada && (!old || !old.estornada)) {
           log('api', `DELETE /compra/${c.id} → 200 · estorno de ${brl(c.valorTotal)} (saldo e estoque devolvidos)`)
         }
       }
     }
-    antesCompras.current = atual
-  }, [compras.data])
+    antesCompras.current = new Map(compras.map((c) => [c.id, c]))
 
-  // Efeito do consumer: vendidos e reposição mudam alguns instantes depois.
-  useEffect(() => {
-    if (!produtos.data) return
-    const atual = new Map(produtos.data.map((p) => [p.id, p]))
-    const antes = antesProdutos.current
-    if (!antes) {
-      log('sistema', `Conectado. Monitorando ${produtos.data.length} produto(s) a cada ${INTERVALO / 1000}s. Faça uma compra em outra aba!`)
+    // 2) Produtos: estoque muda na rota (síncrono); vendidos muda no consumer (RabbitMQ).
+    const antesP = antesProdutos.current
+    if (!antesP) {
+      log('sistema', `Conectado. Monitorando ${produtos.length} produto(s) a cada ${INTERVALO / 1000}s. Faça uma compra em outra aba!`)
     } else {
-      for (const p of produtos.data) {
-        const old = antes.get(p.id)
+      for (const p of produtos) {
+        const old = antesP.get(p.id)
         if (!old) {
           log('api', `POST /produto → 201 · "${p.nome}" entrou na prateleira`)
           continue
         }
-        depois(() => {
-          const dv = p.unidadesVendidas - old.unidadesVendidas
-          if (dv > 0) {
-            som.moeda()
-            log('rabbit', `compra.finalizada → consumer: "${p.nome}" +${dv} vendido(s), total ${p.unidadesVendidas} · estoque ${p.estoque}/${p.estoqueMinimo} · ${p.precisaReposicao ? 'PRECISA REPOR' : 'reposição não necessária'}`)
-            setFlash((f) => ({ ...f, [p.id]: Date.now() }))
-          } else if (dv < 0) {
-            log('estorno', `compra.estornada → consumer: "${p.nome}" ${dv} vendido(s), total ${p.unidadesVendidas}`)
-            setFlash((f) => ({ ...f, [p.id]: Date.now() }))
-          }
-          if (!old.precisaReposicao && p.precisaReposicao) {
-            som.erro()
-            const msg = `"${p.nome}" chegou a ${p.estoque} un. (mínimo ${p.estoqueMinimo}): hora de repor!`
-            log('alerta', msg)
-            setAlerta(msg)
-            window.setTimeout(() => setAlerta((a) => (a === msg ? null : a)), 6000)
-          } else if (old.precisaReposicao && !p.precisaReposicao) {
-            log('rabbit', `"${p.nome}" saiu do alerta de reposição (estoque ${p.estoque})`)
-          }
-        })
+        if (p.estoque !== old.estoque) {
+          log('estoque', `"${p.nome}": estoque ${old.estoque} → ${p.estoque}`)
+        }
+        const dv = p.unidadesVendidas - old.unidadesVendidas
+        if (dv > 0) {
+          som.moeda()
+          log('rabbit', `compra.finalizada → consumer: "${p.nome}" +${dv} vendido(s), total ${p.unidadesVendidas} · ${p.precisaReposicao ? 'PRECISA REPOR' : 'reposição não necessária'}`)
+          setFlash((f) => ({ ...f, [p.id]: Date.now() }))
+        } else if (dv < 0) {
+          log('estorno', `compra.estornada → consumer: "${p.nome}" ${dv} vendido(s), total ${p.unidadesVendidas}`)
+          setFlash((f) => ({ ...f, [p.id]: Date.now() }))
+        }
+        if (!old.precisaReposicao && p.precisaReposicao) {
+          som.erro()
+          const msg = `"${p.nome}" chegou a ${p.estoque} un. (mínimo ${p.estoqueMinimo}): hora de repor!`
+          log('alerta', msg)
+          setAlerta(msg)
+          window.setTimeout(() => setAlerta((a) => (a === msg ? null : a)), 6000)
+        } else if (old.precisaReposicao && !p.precisaReposicao) {
+          log('estoque', `"${p.nome}" saiu do alerta de reposição (estoque ${p.estoque})`)
+        }
       }
     }
-    antesProdutos.current = atual
-  }, [produtos.data])
+    antesProdutos.current = new Map(produtos.map((p) => [p.id, p]))
+  }, [estado.data])
 
   useEffect(() => {
     fim.current?.scrollIntoView({ block: 'nearest' })
   }, [linhas])
 
-  const comp = health.data?.components ?? {}
-  const luzes = [
-    { nome: 'API', st: health.data?.status ?? (health.isError ? 'DOWN' : '...') },
-    { nome: 'PostgreSQL', st: comp.db?.status ?? '...' },
-    { nome: 'RabbitMQ', st: comp.rabbit?.status ?? '...' },
-  ]
-  const ranking = [...(produtos.data ?? [])].sort((a, b) => b.unidadesVendidas - a.unidadesVendidas).slice(0, 6)
+  // Com a consulta em erro, o cache antigo NÃO vale como saúde atual.
+  const comp = health.isError ? {} : (health.data?.components ?? {})
+  const luzes = health.isError
+    ? [
+        { nome: 'API', st: 'DOWN' },
+        { nome: 'PostgreSQL', st: '?' },
+        { nome: 'RabbitMQ', st: '?' },
+      ]
+    : [
+        { nome: 'API', st: health.data?.status ?? '...' },
+        { nome: 'PostgreSQL', st: comp.db?.status ?? '...' },
+        { nome: 'RabbitMQ', st: comp.rabbit?.status ?? '...' },
+      ]
+  const produtosAtuais = estado.data?.produtos ?? []
+  const ranking = [...produtosAtuais].sort((a, b) => b.unidadesVendidas - a.unidadesVendidas).slice(0, 6)
   const maxV = Math.max(1, ...ranking.map((p) => p.unidadesVendidas))
 
   return (
@@ -180,7 +201,11 @@ export function AoVivoPage() {
               </div>
             ))}
           </div>
-          <p className="mt-2 text-base text-fosforo-dim">Contadores do Micrometer desde que a API subiu.</p>
+          {metricas.isError ? (
+            <p className="mt-2 text-base text-magenta">⚠ Falha ao coletar a métrica: {String((metricas.error as Error).message)}</p>
+          ) : (
+            <p className="mt-2 text-base text-fosforo-dim">Contadores do Micrometer desde que a API subiu.</p>
+          )}
         </div>
       </div>
 
