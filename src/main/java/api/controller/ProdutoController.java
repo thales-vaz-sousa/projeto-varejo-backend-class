@@ -1,7 +1,7 @@
 // Define o pacote responsável pelas rotas HTTP da aplicação.
 package api.controller;
 
-import java.util.List;
+import java.math.BigDecimal;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,6 +11,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -44,11 +49,20 @@ public class ProdutoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(dto));
     }
 
-    @Operation(summary = "Lista os produtos", description = "Sem produtos cadastrados, a lista vem vazia, não 404.")
-    @ApiResponse(responseCode = "200", description = "Lista de produtos (pode vir vazia)")
+    @Operation(summary = "Lista os produtos (paginado, com filtros)",
+            description = "Todos os filtros são opcionais e se somam (AND). Ordene com sort, ex.: sort=preco,desc. "
+                    + "Sem produtos, a página vem vazia, não 404.")
+    @ApiResponse(responseCode = "200", description = "Página de produtos (pode vir vazia)")
+    @ApiResponse(responseCode = "400", description = "Parâmetro inválido (ex.: precoMin=abc ou sort por campo que não existe)",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @GetMapping("/produtos")
-    public List<ProdutoResponseDTO> listar() {
-        return service.listarTodos();
+    public Page<ProdutoResponseDTO> listar(
+            @Parameter(description = "Parte do nome, sem diferenciar maiúsculas", example = "kong") @RequestParam(required = false) String nome,
+            @Parameter(description = "Preço mínimo", example = "50") @RequestParam(required = false) BigDecimal precoMin,
+            @Parameter(description = "Preço máximo", example = "150") @RequestParam(required = false) BigDecimal precoMax,
+            @Parameter(description = "true: só com estoque; false: só esgotados") @RequestParam(required = false) Boolean emEstoque,
+            @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable paginacao) {
+        return service.listarTodos(nome, precoMin, precoMax, emEstoque, paginacao);
     }
 
     @Operation(summary = "Busca um produto pelo id")

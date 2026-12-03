@@ -1,7 +1,8 @@
 // Define o pacote da camada de regras de negócio.
 package api.service;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,7 @@ import api.dto.SaldoClienteRequestDTO;
 import api.mapper.ClienteMapper;
 import api.model.Cliente;
 import api.repository.CarrinhoRepository;
+import api.repository.ClienteFiltros;
 import api.repository.ClienteRepository;
 
 // CAMADA: Service
@@ -38,9 +40,10 @@ public class ClienteService {
         return mapper.toResponse(repository.save(mapper.toEntity(dto)));
     }
 
-    // GET /clientes: devolve todos os clientes. Sem clientes, a lista vem vazia.
-    public List<ClienteResponseDTO> listarTodos() {
-        return mapper.toResponseList(repository.findAll());
+    // GET /clientes: uma página de clientes, filtrando por nome e e-mail se vierem.
+    @Transactional(readOnly = true)
+    public Page<ClienteResponseDTO> listarTodos(String nome, String email, Pageable paginacao) {
+        return repository.findAll(ClienteFiltros.com(nome, email), paginacao).map(mapper::toResponse);
     }
 
     // GET /cliente/{id}: devolve um cliente ou lança a exceção que vira 404.

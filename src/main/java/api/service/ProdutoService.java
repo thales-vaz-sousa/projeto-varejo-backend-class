@@ -1,7 +1,10 @@
 // Define o pacote da camada de regras de negócio.
 package api.service;
 
-import java.util.List;
+import java.math.BigDecimal;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -11,6 +14,7 @@ import api.dto.ProdutoRequestDTO;
 import api.dto.ProdutoResponseDTO;
 import api.mapper.ProdutoMapper;
 import api.model.Produto;
+import api.repository.ProdutoFiltros;
 import api.repository.ProdutoRepository;
 
 // CAMADA: Service
@@ -42,9 +46,13 @@ public class ProdutoService {
         return mapper.toResponse(repository.save(mapper.toEntity(dto)));
     }
 
-    // GET /produtos: devolve todos os produtos. Sem produtos, a lista vem vazia.
-    public List<ProdutoResponseDTO> listarTodos() {
-        return mapper.toResponseList(repository.findAll());
+    // GET /produtos: uma página de produtos, com os filtros que vierem preenchidos.
+    // Sem produtos, a página vem vazia (não 404).
+    @Transactional(readOnly = true)
+    public Page<ProdutoResponseDTO> listarTodos(String nome, BigDecimal precoMin, BigDecimal precoMax,
+                                                Boolean emEstoque, Pageable paginacao) {
+        return repository.findAll(ProdutoFiltros.com(nome, precoMin, precoMax, emEstoque), paginacao)
+                .map(mapper::toResponse);
     }
 
     // GET /produto/{id}: devolve um produto ou lança a exceção que vira 404.

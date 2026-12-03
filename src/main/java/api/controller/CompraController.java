@@ -1,7 +1,7 @@
 // Define o pacote responsável pelas rotas HTTP da aplicação.
 package api.controller;
 
-import java.util.List;
+import java.time.LocalDate;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,6 +11,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 import api.dto.CompraRequestDTO;
@@ -46,11 +52,19 @@ public class CompraController {
         return service.finalizar(dto);
     }
 
-    @Operation(summary = "Lista as compras", description = "Inclui as estornadas (campo estornada = true).")
-    @ApiResponse(responseCode = "200", description = "Lista de compras (pode vir vazia)")
+    @Operation(summary = "Lista as compras (paginado, com filtros)",
+            description = "Inclui as estornadas (campo estornada = true). Datas no formato yyyy-MM-dd, inclusivas.")
+    @ApiResponse(responseCode = "200", description = "Página de compras (pode vir vazia)")
+    @ApiResponse(responseCode = "400", description = "Parâmetro inválido (ex.: data fora do formato)",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @GetMapping("/compras")
-    public List<CompraResponseDTO> listar() {
-        return service.listarTodas();
+    public Page<CompraResponseDTO> listar(
+            @Parameter(description = "Id do cliente que comprou", example = "1") @RequestParam(required = false) Long clienteId,
+            @Parameter(description = "A partir de (inclusive)", example = "2026-12-01") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @Parameter(description = "Até (inclusive)", example = "2026-12-31") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+            @Parameter(description = "true: só estornadas; false: só válidas") @RequestParam(required = false) Boolean estornada,
+            @ParameterObject @PageableDefault(size = 10, sort = "dataCompra", direction = Sort.Direction.DESC) Pageable paginacao) {
+        return service.listarTodas(clienteId, dataInicio, dataFim, estornada, paginacao);
     }
 
     @Operation(summary = "Busca uma compra pelo id")

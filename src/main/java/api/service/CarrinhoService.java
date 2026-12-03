@@ -2,7 +2,9 @@
 package api.service;
 
 import java.time.LocalDate;
-import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,7 @@ import api.model.Carrinho;
 import api.model.Cliente;
 import api.model.ItemCarrinho;
 import api.model.Produto;
+import api.repository.CarrinhoFiltros;
 import api.repository.CarrinhoRepository;
 import api.repository.ClienteRepository;
 import api.repository.ProdutoRepository;
@@ -93,10 +96,10 @@ public class CarrinhoService {
         return mapper.toResponse(carrinho);
     }
 
-    // GET /carrinhos: todos os carrinhos (abertos e finalizados).
+    // GET /carrinhos: uma página de carrinhos, filtrando por cliente e por finalizado se vierem.
     @Transactional(readOnly = true)
-    public List<CarrinhoResponseDTO> listarTodos() {
-        return repository.findAll().stream().map(mapper::toResponse).toList();
+    public Page<CarrinhoResponseDTO> listarTodos(Long clienteId, Boolean finalizado, Pageable paginacao) {
+        return repository.findAll(CarrinhoFiltros.com(clienteId, finalizado), paginacao).map(mapper::toResponse);
     }
 
     // DELETE /carrinho/{id}: desiste do carrinho. Carrinho já pago virou compra e não pode sumir.

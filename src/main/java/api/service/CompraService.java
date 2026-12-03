@@ -3,7 +3,9 @@ package api.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import api.model.Compra;
 import api.model.ItemCarrinho;
 import api.model.Produto;
 import api.repository.CarrinhoRepository;
+import api.repository.CompraFiltros;
 import api.repository.CompraRepository;
 
 // CAMADA: Service
@@ -89,10 +92,12 @@ public class CompraService {
         return mapper.toResponse(salva);
     }
 
-    // GET /compras: todas as compras, inclusive as estornadas.
+    // GET /compras: uma página de compras (inclusive estornadas), com os filtros que vierem.
     @Transactional(readOnly = true)
-    public List<CompraResponseDTO> listarTodas() {
-        return repository.findAll().stream().map(mapper::toResponse).toList();
+    public Page<CompraResponseDTO> listarTodas(Long clienteId, LocalDate dataInicio, LocalDate dataFim,
+                                               Boolean estornada, Pageable paginacao) {
+        return repository.findAll(CompraFiltros.com(clienteId, dataInicio, dataFim, estornada), paginacao)
+                .map(mapper::toResponse);
     }
 
     // GET /compra/{id}: uma compra, ou 404.

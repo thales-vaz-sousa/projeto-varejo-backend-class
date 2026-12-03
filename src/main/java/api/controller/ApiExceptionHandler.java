@@ -11,6 +11,8 @@ import java.util.Comparator;
 import java.util.List;
 
 // Importa o enum com os status HTTP conhecidos pelo Spring.
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 // Importa o tipo usado para montar uma resposta HTTP completa.
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 // Importa a anotação que aplica o tratador a todos os controllers.
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 // Importa a requisição HTTP, de onde sai o "caminho" do erro.
 import jakarta.servlet.http.HttpServletRequest;
@@ -91,6 +94,21 @@ public class ApiExceptionHandler {
     }
 
     // Monta o ErroDTO e a resposta HTTP -- um lugar só, igual a um mapper.
+    // Parâmetro de URL com tipo errado: ?precoMin=abc, ?dataInicio=31/12/2026, /produto/abc.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErroDTO> tratarParametroInvalido(MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "Parâmetro inválido: " + e.getName() + " = " + e.getValue(), request, List.of());
+    }
+
+    // Ordenação por um campo que não existe: ?sort=banana. O Spring Data às vezes embrulha a
+    // PropertyReferenceException numa InvalidDataAccessApiUsageException; tratamos as duas.
+    @ExceptionHandler({PropertyReferenceException.class, InvalidDataAccessApiUsageException.class})
+    public ResponseEntity<ErroDTO> tratarOrdenacaoInvalida(RuntimeException e, HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "Ordenação inválida: use um campo da resposta, ex.: sort=nome,asc", request, List.of());
+    }
+
     private ResponseEntity<ErroDTO> responder(HttpStatus status, String mensagem, HttpServletRequest request,
                                               List<CampoErroDTO> campos) {
         // getReasonPhrase(): "Not Found", "Bad Request"... O timestamp é cortado

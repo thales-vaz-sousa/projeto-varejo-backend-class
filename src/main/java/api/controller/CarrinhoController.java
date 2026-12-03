@@ -9,8 +9,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
-import java.util.List;
-
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -73,11 +76,14 @@ public class CarrinhoController {
         return service.buscarPorId(idCarrinho);
     }
 
-    @Operation(summary = "Lista os carrinhos", description = "Abertos e finalizados. Sem carrinhos, a lista vem vazia.")
-    @ApiResponse(responseCode = "200", description = "Lista de carrinhos (pode vir vazia)")
+    @Operation(summary = "Lista os carrinhos (paginado, com filtros)", description = "Filtros opcionais por cliente e por finalizado. Sem carrinhos, a página vem vazia.")
+    @ApiResponse(responseCode = "200", description = "Página de carrinhos (pode vir vazia)")
     @GetMapping("/carrinhos")
-    public List<CarrinhoResponseDTO> listar() {
-        return service.listarTodos();
+    public Page<CarrinhoResponseDTO> listar(
+            @Parameter(description = "Id do cliente dono", example = "1") @RequestParam(required = false) Long clienteId,
+            @Parameter(description = "true: já pagos; false: abertos") @RequestParam(required = false) Boolean finalizado,
+            @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable paginacao) {
+        return service.listarTodos(clienteId, finalizado, paginacao);
     }
 
     @Operation(summary = "Troca a quantidade de um item do carrinho", description = "R1: a quantidade nova precisa caber no estoque.")

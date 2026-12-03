@@ -1,8 +1,6 @@
 // Define o pacote responsável pelas rotas HTTP da aplicação.
 package api.controller;
 
-import java.util.List;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -11,6 +9,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -45,11 +48,14 @@ public class ClienteController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(dto));
     }
 
-    @Operation(summary = "Lista os clientes", description = "Sem clientes cadastrados, a lista vem vazia, não 404.")
+    @Operation(summary = "Lista os clientes (paginado, com filtros)", description = "Filtros opcionais por nome e e-mail. Sem clientes, a página vem vazia, não 404.")
     @ApiResponse(responseCode = "200", description = "Lista de clientes (pode vir vazia)")
     @GetMapping("/clientes")
-    public List<ClienteResponseDTO> listar() {
-        return service.listarTodos();
+    public Page<ClienteResponseDTO> listar(
+            @Parameter(description = "Parte do nome", example = "jo") @RequestParam(required = false) String nome,
+            @Parameter(description = "Parte do e-mail", example = "@exemplo.com") @RequestParam(required = false) String email,
+            @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable paginacao) {
+        return service.listarTodos(nome, email, paginacao);
     }
 
     @Operation(summary = "Busca um cliente pelo id")
