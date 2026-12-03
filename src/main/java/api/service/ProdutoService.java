@@ -44,10 +44,7 @@ public class ProdutoService {
 
     // POST /produto: confere R2, grava e devolve o produto com o id gerado.
     public ProdutoResponseDTO criar(ProdutoRequestDTO dto) {
-        // R2: nenhum campo em branco.
-        if (dto.nome() == null || dto.nome().isBlank() || dto.preco() == null || dto.estoque() == null) {
-            throw new RegraDeNegocioException("R2: nome, preço e estoque são obrigatórios");
-        }
+        conferirR2(dto);
         Produto salvo = repository.save(mapper.toEntity(dto));
         log.info("Produto {} cadastrado: \"{}\" a {} com {} em estoque",
                 salvo.getId(), salvo.getNome(), salvo.getPreco(), salvo.getEstoque());
@@ -73,6 +70,7 @@ public class ProdutoService {
     @Transactional
     public ProdutoResponseDTO atualizar(Long id, ProdutoRequestDTO dto) {
         Produto produto = repository.findById(id).orElseThrow(() -> new ProdutoNaoEncontradoException(id));
+        conferirR2(dto);
         produto.atualizar(dto.nome(), dto.preco(), dto.estoque(), dto.estoqueMinimo());
         log.info("Produto {} atualizado: \"{}\" a {} com {} em estoque", id, dto.nome(), dto.preco(), dto.estoque());
         // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
@@ -91,6 +89,18 @@ public class ProdutoService {
         } catch (DataIntegrityViolationException e) {
             // O produto já está em algum carrinho: apagar quebraria o histórico.
             throw new RegraDeNegocioException("O produto " + id + " está em carrinhos e não pode ser apagado");
+        }
+    }
+
+    // R2: o cadastro não pode ter campos em branco ou inválidos. O @Valid do DTO já barra isso na
+    // rota; esta conferência garante a regra mesmo se o Service for chamado por outro caminho.
+    private void conferirR2(ProdutoRequestDTO dto) {
+        if (dto.nome() == null || dto.nome().isBlank() || dto.preco() == null || dto.estoque() == null) {
+            throw new RegraDeNegocioException("R2: nome, preço e estoque são obrigatórios");
+        }
+        if (dto.preco().signum() <= 0 || dto.estoque() < 0
+                || (dto.estoqueMinimo() != null && dto.estoqueMinimo() < 0)) {
+            throw new RegraDeNegocioException("R2: o preço deve ser maior que zero e o estoque não pode ser negativo");
         }
     }
 }

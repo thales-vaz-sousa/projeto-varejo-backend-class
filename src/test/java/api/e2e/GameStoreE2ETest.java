@@ -152,4 +152,35 @@ class GameStoreE2ETest {
         // A compra está gravada e o estoque baixou: só o evento se perdeu (vira WARN no log).
         assertThat(obter("/produto/" + produto).get("estoque")).isEqualTo(9);
     }
+
+    @Test
+    @Order(5)
+    @DisplayName("PUT /carrinho troca os itens no banco de verdade (UNIQUE carrinho+produto) e R2 barra com 400")
+    @SuppressWarnings("unchecked")
+    void atualizarCarrinhoInteiroEValidarR2() {
+        int mario = id(postar("/produto", Map.of("nome", "Mario 64", "preco", 120, "estoque", 5)));
+        int zelda = id(postar("/produto", Map.of("nome", "Zelda", "preco", 150, "estoque", 2)));
+        int cliente = id(postar("/cliente", Map.of("nome", "Caio", "email", "caio@exemplo.com")));
+        int carrinho = id(postar("/carrinho", Map.of("clienteId", cliente)));
+        postar("/carrinho/" + carrinho + "/itens", Map.of("produtoId", mario, "quantidade", 1));
+
+        // Mario fica (muda a quantidade) e Zelda entra, numa chamada só.
+        http.put("/carrinho/" + carrinho, Map.of("itens", java.util.List.of(
+                Map.of("produtoId", mario, "quantidade", 2), Map.of("produtoId", zelda, "quantidade", 1))));
+        Map<String, Object> depois = obter("/carrinho/" + carrinho);
+        assertThat((java.util.List<Object>) depois.get("itens")).hasSize(2);
+        assertThat(((Number) depois.get("total")).doubleValue()).isEqualTo(390.0);
+
+        // R1 em um item: 400 e o carrinho continua igual.
+        ResponseEntity<Map> r1 = http.exchange("/carrinho/" + carrinho, org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>(Map.of("itens", java.util.List.of(
+                        Map.of("produtoId", zelda, "quantidade", 3)))), Map.class);
+        assertThat(r1.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(((Number) obter("/carrinho/" + carrinho).get("total")).doubleValue()).isEqualTo(390.0);
+
+        // R2: cadastro com nome em branco.
+        ResponseEntity<Map> r2 = http.postForEntity("/produto", Map.of("nome", " ", "preco", 10, "estoque", 1), Map.class);
+        assertThat(r2.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(r2.getBody().get("campos").toString()).contains("R2: o nome é obrigatório");
+    }
 }

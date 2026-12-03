@@ -208,7 +208,7 @@
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "204": {
                         "description": "Produto deletado"
                     },
                     "400": {
@@ -376,6 +376,159 @@
                     },
                     "404": {
                         "description": "N\u00e3o existe cliente com esse id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErroDTO"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/carrinho/{idCarrinho}": {
+            "get": {
+                "tags": [
+                    "Carrinhos"
+                ],
+                "summary": "Lista o carrinho (itens e total)",
+                "operationId": "buscarPorId_2",
+                "parameters": [
+                    {
+                        "name": "idCarrinho",
+                        "in": "path",
+                        "description": "Id do carrinho",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "example": 1
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Carrinho encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CarrinhoResponseDTO"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "N\u00e3o existe carrinho com esse id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErroDTO"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Carrinhos"
+                ],
+                "summary": "Atualiza o carrinho inteiro (substitui os itens)",
+                "description": "A lista enviada substitui os itens atuais: o que n\u00e3o vier sai, o que vier fica com a quantidade pedida. Lista vazia esvazia o carrinho. R1 vale para cada produto; se algum falhar, nada muda.",
+                "operationId": "atualizar_2",
+                "parameters": [
+                    {
+                        "name": "idCarrinho",
+                        "in": "path",
+                        "description": "Id do carrinho",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "example": 1
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CarrinhoAtualizacaoRequestDTO"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Carrinho atualizado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CarrinhoResponseDTO"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Corpo inv\u00e1lido, carrinho j\u00e1 finalizado ou regra R1 violada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErroDTO"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "O carrinho ou algum produto n\u00e3o existe",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErroDTO"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Carrinhos"
+                ],
+                "summary": "Apaga um carrinho aberto",
+                "description": "Carrinho finalizado virou compra e n\u00e3o pode ser apagado.",
+                "operationId": "deletar_2",
+                "parameters": [
+                    {
+                        "name": "idCarrinho",
+                        "in": "path",
+                        "description": "Id do carrinho",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        },
+                        "example": 1
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Carrinho apagado"
+                    },
+                    "400": {
+                        "description": "Carrinho j\u00e1 finalizado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErroDTO"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "N\u00e3o existe carrinho com esse id",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1016,7 +1169,7 @@
                     "Compras"
                 ],
                 "summary": "Busca uma compra pelo id",
-                "operationId": "buscarPorId_2",
+                "operationId": "buscarPorId_3",
                 "parameters": [
                     {
                         "name": "id",
@@ -1268,96 +1421,6 @@
                     }
                 }
             }
-        },
-        "/carrinho/{idCarrinho}": {
-            "get": {
-                "tags": [
-                    "Carrinhos"
-                ],
-                "summary": "Lista o carrinho (itens e total)",
-                "operationId": "buscarPorId_3",
-                "parameters": [
-                    {
-                        "name": "idCarrinho",
-                        "in": "path",
-                        "description": "Id do carrinho",
-                        "required": true,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int64"
-                        },
-                        "example": 1
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Carrinho encontrado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CarrinhoResponseDTO"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "N\u00e3o existe carrinho com esse id",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErroDTO"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "tags": [
-                    "Carrinhos"
-                ],
-                "summary": "Apaga um carrinho aberto",
-                "description": "Carrinho finalizado virou compra e n\u00e3o pode ser apagado.",
-                "operationId": "deletar_2",
-                "parameters": [
-                    {
-                        "name": "idCarrinho",
-                        "in": "path",
-                        "description": "Id do carrinho",
-                        "required": true,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int64"
-                        },
-                        "example": 1
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "Carrinho apagado"
-                    },
-                    "400": {
-                        "description": "Carrinho j\u00e1 finalizado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErroDTO"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "N\u00e3o existe carrinho com esse id",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErroDTO"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     },
     "components": {
@@ -1575,19 +1638,42 @@
                     "nome"
                 ]
             },
-            "QuantidadeItemRequestDTO": {
+            "CarrinhoAtualizacaoRequestDTO": {
                 "type": "object",
-                "description": "Quantidade nova de um item do carrinho",
+                "description": "Itens que o carrinho deve ter (substituem os atuais)",
                 "properties": {
+                    "itens": {
+                        "type": "array",
+                        "description": "Produtos e quantidades; lista vazia esvazia o carrinho",
+                        "items": {
+                            "$ref": "#/components/schemas/ItemCarrinhoRequestDTO"
+                        }
+                    }
+                },
+                "required": [
+                    "itens"
+                ]
+            },
+            "ItemCarrinhoRequestDTO": {
+                "type": "object",
+                "description": "Um produto a colocar no carrinho",
+                "properties": {
+                    "produtoId": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Id do produto",
+                        "example": 1
+                    },
                     "quantidade": {
                         "type": "integer",
                         "format": "int32",
                         "description": "Quantidade de unidades",
-                        "example": 3,
+                        "example": 2,
                         "exclusiveMinimum": 0
                     }
                 },
                 "required": [
+                    "produtoId",
                     "quantidade"
                 ]
             },
@@ -1670,6 +1756,22 @@
                     }
                 }
             },
+            "QuantidadeItemRequestDTO": {
+                "type": "object",
+                "description": "Quantidade nova de um item do carrinho",
+                "properties": {
+                    "quantidade": {
+                        "type": "integer",
+                        "format": "int32",
+                        "description": "Quantidade de unidades",
+                        "example": 3,
+                        "exclusiveMinimum": 0
+                    }
+                },
+                "required": [
+                    "quantidade"
+                ]
+            },
             "CompraRequestDTO": {
                 "type": "object",
                 "description": "Dados para finalizar uma compra",
@@ -1744,29 +1846,6 @@
                 },
                 "required": [
                     "clienteId"
-                ]
-            },
-            "ItemCarrinhoRequestDTO": {
-                "type": "object",
-                "description": "Um produto a colocar no carrinho",
-                "properties": {
-                    "produtoId": {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Id do produto",
-                        "example": 1
-                    },
-                    "quantidade": {
-                        "type": "integer",
-                        "format": "int32",
-                        "description": "Quantidade de unidades",
-                        "example": 2,
-                        "exclusiveMinimum": 0
-                    }
-                },
-                "required": [
-                    "produtoId",
-                    "quantidade"
                 ]
             },
             "PageMetadata": {

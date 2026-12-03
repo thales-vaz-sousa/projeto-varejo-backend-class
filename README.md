@@ -72,7 +72,7 @@ O GameStore centraliza o cadastro de mídias, clientes e carrinhos de uma loja d
 - **Sem autenticação.** Qualquer cliente da API chama qualquer rota (a carta de segurança, C4, não é a nossa). Em produção, as rotas de escrita precisariam de login.
 - **Sem controle de concorrência no estoque.** Duas compras simultâneas da última unidade podem passar pela conferência da R1; o banco recusa a segunda (`CHECK estoque >= 0`) e a API responde com erro.
 - **Cliente com carrinho ou compra não pode ser apagado** (para não perder o histórico); não existe "desativar cliente".
-- **Compra não é editada**: para corrigir, estorna e compra de novo.
+- **Compra não é editada** (não existe `PUT /compra/{id}`): o que foi pago não muda, como num caixa de verdade. Para corrigir, estorna (`DELETE /compra/{id}`) e compra de novo. Por isso o `CompraService` não tem método de atualizar.
 - **Sem deploy em produção** e sem frontend: a API é demonstrada pelo Swagger, Postman ou curl.
 - O build completo da imagem Docker (`docker compose up --build`) depende de acesso à internet para o Maven baixar as dependências.
 
@@ -88,6 +88,38 @@ Atributos, tipos e o diagrama ER completo estão em [docs/modelo-de-dominio.md](
 | `ItemCarrinho` | Um produto dentro de um carrinho, com a `quantidade` | Liga carrinho e produto (relação N:N resolvida por esta tabela) |
 | `Compra` | O registro de um carrinho pago: `valorTotal`, `dataCompra`, `estornada` | Um carrinho (`@OneToOne`) e um cliente (`@ManyToOne`) |
 
+### Arquitetura em camadas
+
+```text
+src/main/java/api/
+├── controller/       Recebe o HTTP, valida o DTO (@Valid) e chama o Service. Sem regra de negócio.
+│                     ApiExceptionHandler (@RestControllerAdvice) transforma toda exceção em ErroDTO.
+├── service/          As regras (R1, R2, R3), as transações e os logs das operações críticas.
+├── repository/       Spring Data JPA, mais os filtros das listagens (Specifications).
+├── model/            As @Entity, com os relacionamentos e o comportamento delas (baixarEstoque, debitar...).
+├── dto/              Records de entrada e saída: nenhuma rota devolve uma @Entity.
+├── mapper/           Converte entidade em DTO e DTO em entidade.
+├── messaging/        Carta C★: publisher e consumer do RabbitMQ.
+├── observabilidade/  Carta C2: o filtro do X-Request-Id.
+└── config/           RabbitMQ, pool assíncrono, OpenAPI e paginação.
+```
+
+Toda classe abre com um comentário `CAMADA / RESPONSABILIDADE / SITUAÇÃO`.
+
+### CRUD por entidade
+
+Cada entidade tem o seu Service, com os métodos de buscar um, listar, criar, atualizar e apagar. As exceções são de propósito, por regra do negócio:
+
+| Entidade | Service | Buscar um | Listar | Criar | Atualizar | Apagar |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Produto` | `ProdutoService` | `buscarPorId` | `listarTodos` | `criar` | `atualizar` | `deletar` |
+| `Cliente` | `ClienteService` | `buscarPorId` | `listarTodos` | `criar` | `atualizar`, `adicionarSaldo` | `deletar` |
+| `Carrinho` | `CarrinhoService` | `buscarPorId` | `listarTodos` | `criar` | `atualizar` (`PUT /carrinho/{id}`) | `deletar` |
+| `ItemCarrinho` | `CarrinhoService` (é parte do carrinho) | dentro do carrinho | dentro do carrinho | `adicionarItem` | `atualizarItem` | `removerItem` |
+| `Compra` | `CompraService` | `buscarPorId` | `listarTodas` | `finalizar` | não existe: compra paga não muda | `estornar` (fica no histórico, marcada) |
+
+`ItemCarrinho` não tem Service próprio porque não existe sozinho: é sempre um produto **dentro** de um carrinho, e mexer nele precisa conferir o carrinho (aberto ou finalizado) e a R1. Um `ItemCarrinhoService` separado teria que repetir essas conferências.
+
 ## 6. Rotas
 
 O contrato completo, com todos os DTOs, está em [docs/contrato-da-api.md](docs/contrato-da-api.md). O mesmo contrato em formato OpenAPI está em [docs/openapi.json](docs/openapi.json) e, com a API no ar, em `http://localhost:8080/v3/api-docs`.
@@ -100,7 +132,7 @@ O contrato completo, com todos os DTOs, está em [docs/contrato-da-api.md](docs/
 | `GET` | `/produtos` | Lista as mídias | `nome`, `precoMin`, `precoMax`, `emEstoque`, `precisaReposicao` | `200` | `400` |
 | `GET` | `/produto/{id}` | Busca uma mídia | | `200` | `404` |
 | `PUT` | `/produto/{id}` | Atualiza uma mídia (R2) | | `200` | `400`, `404` |
-| `DELETE` | `/produto/{id}` | Apaga (se não estiver em carrinho) | | `200` | `400`, `404` |
+| `DELETE` | `/produto/{id}` | Apaga (se não estiver em carrinho) | | `204` | `400`, `404` |
 | `POST` | `/cliente` | Cadastra um cliente (saldo zerado) | | `201` | `400` |
 | `GET` | `/clientes` | Lista os clientes | `nome`, `email` | `200` | `400` |
 | `GET` | `/cliente/{id}` | Busca um cliente | | `200` | `404` |
@@ -112,6 +144,7 @@ O contrato completo, com todos os DTOs, está em [docs/contrato-da-api.md](docs/
 | `GET` | `/carrinho/{id}` | Mostra itens e total | | `200` | `404` |
 | `DELETE` | `/carrinho/{id}` | Apaga um carrinho aberto | | `204` | `400`, `404` |
 | `POST` | `/carrinho/{id}/itens` | Coloca um produto (R1; repetir soma) | | `200` | `400`, `404` |
+| `PUT` | `/carrinho/{id}` | Troca os itens de uma vez (R1; a lista substitui a atual) | | `200` | `400`, `404` |
 | `PUT` | `/carrinho/{id}/itens/{produtoId}` | Troca a quantidade (R1) | | `200` | `400`, `404` |
 | `DELETE` | `/carrinho/{id}/itens/{produtoId}` | Tira um produto | | `200` | `400`, `404` |
 | `POST` | `/compra` | Finaliza a compra (R1, R3) e publica o evento | | `200` | `400`, `404` |
@@ -139,7 +172,7 @@ Content-Type: application/json
   "estoqueMinimo": 2, "unidadesVendidas": 0, "precisaReposicao": false }
 ```
 
-**Atualizar uma mídia** (`PUT /produto/{id}`, `200`) recebe o mesmo corpo e devolve o produto atualizado. **Buscar** (`GET /produto/{id}`, `200`) devolve o mesmo formato acima. **Apagar** (`DELETE /produto/{id}`, `200`) devolve corpo vazio.
+**Atualizar uma mídia** (`PUT /produto/{id}`, `200`) recebe o mesmo corpo e devolve o produto atualizado. **Buscar** (`GET /produto/{id}`, `200`) devolve o mesmo formato acima. **Apagar** (`DELETE /produto/{id}`, `204`) devolve corpo vazio.
 
 **Listar com filtros, ordenação e ranking** (`GET /produtos`, `200`): o ranking de mais vendidos é só uma ordenação.
 
@@ -199,7 +232,7 @@ Content-Type: application/json
   "total": 179.80, "finalizado": false }
 ```
 
-`POST /carrinho` recebe `{ "clienteId": 1 }` e devolve esse mesmo formato com `itens: []`. `PUT /carrinho/1/itens/1` recebe `{ "quantidade": 3 }`, `DELETE /carrinho/1/itens/1` tira o produto, ambos devolvem o carrinho atualizado. `GET /carrinho/1` mostra o carrinho, `GET /carrinhos?clienteId=1&finalizado=false` lista, e `DELETE /carrinho/1` (`204`) apaga um carrinho aberto.
+`POST /carrinho` recebe `{ "clienteId": 1 }` e devolve esse mesmo formato com `itens: []`. `PUT /carrinho/1` recebe `{ "itens": [ { "produtoId": 1, "quantidade": 1 }, { "produtoId": 2, "quantidade": 1 } ] }` e troca o carrinho inteiro de uma vez (o que não vier sai; se algum item ferir a R1, nada muda). `PUT /carrinho/1/itens/1` recebe `{ "quantidade": 3 }`, `DELETE /carrinho/1/itens/1` tira o produto, ambos devolvem o carrinho atualizado. `GET /carrinho/1` mostra o carrinho, `GET /carrinhos?clienteId=1&finalizado=false` lista, e `DELETE /carrinho/1` (`204`) apaga um carrinho aberto.
 
 **Finalizar a compra** (`POST /compra`, `200`, R1 e R3): desconta o saldo, baixa o estoque, fecha o carrinho e **publica o evento no RabbitMQ**.
 
@@ -317,8 +350,8 @@ Não exige nada manual. Os testes unitários rodam em segundos, sem banco. O tes
 
 | Critério | Como foi implementado | Onde |
 | --- | --- | --- |
-| Operações críticas geram log com nível apropriado | `INFO` em criar, atualizar, apagar, recarga de saldo e compra finalizada ou estornada; `WARN` central para todo `4xx` (R1, R2, R3, 404...); `ERROR` com stack trace para erro inesperado (`500`). Cada linha leva o `requisicaoId`; o mesmo log sai em JSON estruturado (ECS) em `logs/gamestore.json`, com campos de negócio (`compraId`, `clienteId`, `valorTotal`) | `service/*Service`, `controller/ApiExceptionHandler`, `observabilidade/RequisicaoIdFilter` |
-| Suíte JUnit cobrindo um Service, sucesso e erro | 40 testes unitários (Mockito, sem banco): `CompraService` (R1, R3, carrinho vazio ou finalizado, 404, estorno), `CarrinhoService`, `ProdutoService`, `ClienteService`, `ReposicaoService`, Publisher e Listener. Mais 4 testes ponta a ponta com PostgreSQL e RabbitMQ reais | `src/test/java/api/` |
+| Operações críticas geram log com nível apropriado | `INFO` em criar, atualizar, apagar, recarga de saldo e compra finalizada ou estornada; `WARN` central para todo `4xx` (R1, R2, R3, 404...); `ERROR` com stack trace para erro inesperado (`500`). Cada linha leva o `requisicaoId`, inclusive as do evento publicado em outra thread; o mesmo log sai em JSON estruturado (ECS) em `logs/gamestore.json`, com campos de negócio (`compraId`, `clienteId`, `valorTotal`) | `service/*Service`, `controller/ApiExceptionHandler`, `observabilidade/RequisicaoIdFilter` |
+| Suíte JUnit cobrindo um Service, sucesso e erro | 57 testes unitários, sem banco: `CompraService` (R1, inclusive com dois produtos, R3, carrinho vazio ou finalizado, 404, estorno), `CarrinhoService` (R1 e o `PUT` tudo ou nada), `ProdutoService` (R2), `ClienteService`, `ReposicaoService`, Publisher, Listener, o repasse do `requisicaoId` para a thread do evento e a camada web (`@WebMvcTest`: R2 pelo `@Valid`, formato do `ErroDTO`, `X-Request-Id`). Mais 5 testes ponta a ponta com PostgreSQL e RabbitMQ reais | `src/test/java/api/` |
 | Testes rodam com `./mvnw test` sem intervenção | Os unitários não precisam de nada; o E2E é pulado sem Docker | `pom.xml` (Surefire) |
 
 Além disso, `/actuator/health` mostra o banco e o RabbitMQ, e o contador `gamestore_compras_total{resultado="sucesso|r1_sem_estoque|r3_sem_saldo"}` mostra quantas compras a loja fecha e quantas as regras barram. Exemplo de log de uma compra:

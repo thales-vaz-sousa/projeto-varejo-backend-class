@@ -28,7 +28,7 @@ Parâmetro com tipo errado (`precoMin=abc`) ou `sort` por campo que não existe 
 | `GET` | `/produtos` | Lista os produtos, paginado. Filtros: `nome`, `precoMin`, `precoMax`, `emEstoque`, `precisaReposicao`. Ranking de mais vendidos: `sort=unidadesVendidas,desc` | Nenhuma | Nenhuma | página de `ProdutoResponseDTO` | `200` | `400` | sim |
 | `PUT` | `/produto/{id}` | Troca nome, preço, estoque e estoque mínimo | R2 | `ProdutoRequestDTO` | `ProdutoResponseDTO` | `200` | `400`, `404` | sim |
 | `GET` | `/produto/{id}` | Busca um produto pelo id | Nenhuma | Nenhuma | `ProdutoResponseDTO` | `200` | `404` | sim |
-| `DELETE` | `/produto/{id}` | Apaga um produto. Não apaga se ele já está em algum carrinho | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `200` | `400`, `404` | sim |
+| `DELETE` | `/produto/{id}` | Apaga um produto. Não apaga se ele já está em algum carrinho | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `204` | `400`, `404` | sim |
 
 ### Clientes
 
@@ -49,6 +49,7 @@ Parâmetro com tipo errado (`precoMin=abc`) ou `sort` por campo que não existe 
 | `POST` | `/carrinho/{idCarrinho}/itens` | Coloca um produto no carrinho. Repetir o produto soma a quantidade | R1 | `ItemCarrinhoRequestDTO` | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
 | `GET` | `/carrinho/{idCarrinho}` | Lista o carrinho, com itens e total | Nenhuma | Nenhuma | `CarrinhoResponseDTO` | `200` | `404` | sim |
 | `GET` | `/carrinhos` | Lista os carrinhos, paginado. Filtros: `clienteId`, `finalizado` | Nenhuma | Nenhuma | página de `CarrinhoResponseDTO` | `200` | `400` | sim |
+| `PUT` | `/carrinho/{idCarrinho}` | Atualiza o carrinho inteiro: a lista enviada substitui os itens (o que não vier sai; lista vazia esvazia). Tudo ou nada | R1 | `CarrinhoAtualizacaoRequestDTO` | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
 | `PUT` | `/carrinho/{idCarrinho}/itens/{produtoId}` | Troca a quantidade de um item | R1 | `QuantidadeItemRequestDTO` | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
 | `DELETE` | `/carrinho/{idCarrinho}/itens/{produtoId}` | Tira um produto do carrinho | Nenhuma | Nenhuma | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
 | `DELETE` | `/carrinho/{idCarrinho}` | Apaga um carrinho aberto (finalizado não pode) | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `204` | `400`, `404` | sim |
@@ -134,7 +135,7 @@ Resposta, `200 OK`:
 
 ### `DELETE /produto/{id}` (funciona)
 
-Resposta, `200 OK`, sem corpo. Se o produto já está em algum carrinho, responde `400`:
+Resposta, `204 No Content`, sem corpo. Se o produto já está em algum carrinho, responde `400`:
 
 ```json
 {
