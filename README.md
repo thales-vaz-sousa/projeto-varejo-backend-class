@@ -70,7 +70,7 @@ O GameStore centraliza o cadastro de mídias, clientes e carrinhos de uma loja d
 
 - **Evento perdido se o RabbitMQ estiver fora do ar.** A compra é gravada e a rota responde `200`, mas o evento daquela compra não é reenviado depois (não há outbox). Efeito: o ranking `unidadesVendidas` daquela venda não é contado. O estoque e o saldo continuam corretos, porque são gravados na compra, e o aviso fica registrado como `WARN` no log.
 - **Sem autenticação.** Qualquer cliente da API chama qualquer rota (a carta de segurança, C4, não é a nossa). Em produção, as rotas de escrita precisariam de login.
-- **Sem controle de concorrência no estoque.** Duas compras simultâneas da última unidade podem passar pela conferência da R1; o banco recusa a segunda (`CHECK estoque >= 0`) e a API responde com erro.
+- **Sem controle de concorrência no estoque.** Duas compras simultâneas da última unidade podem passar pela conferência da R1 e ser **as duas aceitas**: cada uma lê estoque 1 e grava 0. O `CHECK estoque >= 0` do banco só barra valores negativos, não essa venda dupla. A correção seria travar a linha do produto na compra (lock pessimista) ou usar `@Version` (lock otimista).
 - **Cliente com carrinho ou compra não pode ser apagado** (para não perder o histórico); não existe "desativar cliente".
 - **Compra não é editada** (não existe `PUT /compra/{id}`): o que foi pago não muda, como num caixa de verdade. Para corrigir, estorna (`DELETE /compra/{id}`) e compra de novo. Por isso o `CompraService` não tem método de atualizar.
 - **Sem deploy em produção** e sem frontend: a API é demonstrada pelo Swagger, Postman ou curl.
