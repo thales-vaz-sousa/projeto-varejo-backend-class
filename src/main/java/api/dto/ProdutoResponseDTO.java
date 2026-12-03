@@ -21,6 +21,12 @@ public record ProdutoResponseDTO(
         BigDecimal preco,
 
         @Schema(description = "Unidades em estoque", example = "5")
-        int estoque
+        int estoque,
+        @Schema(description = "Estoque mínimo: abaixo (ou igual) dele, o produto precisa de reposição", example = "2")
+        int estoqueMinimo,
+        @Schema(description = "Unidades vendidas (compras finalizadas menos estornadas), atualizado em segundo plano pelo RabbitMQ", example = "12")
+        int unidadesVendidas,
+        @Schema(description = "Se o estoque está no mínimo ou abaixo: o dono precisa repor", example = "false")
+        boolean precisaReposicao
 ) {
 }

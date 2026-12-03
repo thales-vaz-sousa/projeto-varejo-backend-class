@@ -48,6 +48,14 @@ public class Compra {
     @Column(nullable = false)
     private boolean estornada = false;
 
+    // Idempotência do consumer do RabbitMQ: o evento "finalizada" só conta a venda uma vez.
+    @Column(name = "venda_processada", nullable = false)
+    private boolean vendaProcessada = false;
+
+    // Idem para o evento "estornada".
+    @Column(name = "estorno_processado", nullable = false)
+    private boolean estornoProcessado = false;
+
     protected Compra() {
     }
 
@@ -76,6 +84,22 @@ public class Compra {
 
     public LocalDate getDataCompra() {
         return dataCompra;
+    }
+
+    public boolean isVendaProcessada() {
+        return vendaProcessada;
+    }
+
+    public void marcarVendaProcessada() {
+        this.vendaProcessada = true;
+    }
+
+    public boolean isEstornoProcessado() {
+        return estornoProcessado;
+    }
+
+    public void marcarEstornoProcessado() {
+        this.estornoProcessado = true;
     }
 
     public boolean isEstornada() {

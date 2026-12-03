@@ -51,6 +51,7 @@ public class ProdutoController {
 
     @Operation(summary = "Lista os produtos (paginado, com filtros)",
             description = "Todos os filtros são opcionais e se somam (AND). Ordene com sort, ex.: sort=preco,desc. "
+                    + "Ranking de mais vendidos: sort=unidadesVendidas,desc. Lista de reposição: precisaReposicao=true. "
                     + "Sem produtos, a página vem vazia, não 404.")
     @ApiResponse(responseCode = "200", description = "Página de produtos (pode vir vazia)")
     @ApiResponse(responseCode = "400", description = "Parâmetro inválido (ex.: precoMin=abc ou sort por campo que não existe)",
@@ -61,8 +62,9 @@ public class ProdutoController {
             @Parameter(description = "Preço mínimo", example = "50") @RequestParam(required = false) BigDecimal precoMin,
             @Parameter(description = "Preço máximo", example = "150") @RequestParam(required = false) BigDecimal precoMax,
             @Parameter(description = "true: só com estoque; false: só esgotados") @RequestParam(required = false) Boolean emEstoque,
+            @Parameter(description = "true: só os que precisam de reposição (estoque <= estoqueMinimo)") @RequestParam(required = false) Boolean precisaReposicao,
             @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable paginacao) {
-        return service.listarTodos(nome, precoMin, precoMax, emEstoque, paginacao);
+        return service.listarTodos(nome, precoMin, precoMax, emEstoque, precisaReposicao, paginacao);
     }
 
     @Operation(summary = "Busca um produto pelo id")

@@ -58,8 +58,8 @@ public class ProdutoService {
     // Sem produtos, a página vem vazia (não 404).
     @Transactional(readOnly = true)
     public Page<ProdutoResponseDTO> listarTodos(String nome, BigDecimal precoMin, BigDecimal precoMax,
-                                                Boolean emEstoque, Pageable paginacao) {
-        return repository.findAll(ProdutoFiltros.com(nome, precoMin, precoMax, emEstoque), paginacao)
+                                                Boolean emEstoque, Boolean precisaReposicao, Pageable paginacao) {
+        return repository.findAll(ProdutoFiltros.com(nome, precoMin, precoMax, emEstoque, precisaReposicao), paginacao)
                 .map(mapper::toResponse);
     }
 
@@ -73,7 +73,7 @@ public class ProdutoService {
     @Transactional
     public ProdutoResponseDTO atualizar(Long id, ProdutoRequestDTO dto) {
         Produto produto = repository.findById(id).orElseThrow(() -> new ProdutoNaoEncontradoException(id));
-        produto.atualizar(dto.nome(), dto.preco(), dto.estoque());
+        produto.atualizar(dto.nome(), dto.preco(), dto.estoque(), dto.estoqueMinimo());
         log.info("Produto {} atualizado: \"{}\" a {} com {} em estoque", id, dto.nome(), dto.preco(), dto.estoque());
         // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
         return mapper.toResponse(produto);
