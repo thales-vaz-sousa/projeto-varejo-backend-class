@@ -228,4 +228,29 @@ class CarrinhoServiceTest {
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("já foi finalizado");
     }
+
+    @Test
+    @DisplayName("PUT /carrinho: quantidades repetidas que estourariam o int são recusadas (R1), sem mexer no carrinho")
+    void atualizarSomaQueEstouraOInt() {
+        carrinho.adicionarItem(zelda, 1);
+
+        assertThatThrownBy(() -> service.atualizar(1L, new CarrinhoAtualizacaoRequestDTO(List.of(
+                new ItemCarrinhoRequestDTO(5L, Integer.MAX_VALUE),
+                new ItemCarrinhoRequestDTO(5L, Integer.MAX_VALUE),
+                new ItemCarrinhoRequestDTO(5L, 3)))))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessageStartingWith("R1:");
+        assertThat(carrinho.quantidadeDoProduto(5L)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("POST /carrinho/{id}/itens: somar ao que já está no carrinho não estoura o int")
+    void adicionarSomaQueEstouraOInt() {
+        carrinho.adicionarItem(zelda, 1);
+
+        assertThatThrownBy(() -> service.adicionarItem(1L, new ItemCarrinhoRequestDTO(5L, Integer.MAX_VALUE)))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessageStartingWith("R1:");
+        assertThat(carrinho.quantidadeDoProduto(5L)).isEqualTo(1);
+    }
 }

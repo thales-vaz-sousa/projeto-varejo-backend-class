@@ -19,7 +19,7 @@ Tempo total: 5 min de organização, **15 min de apresentação**, 5 min de perg
 | 5:00 | Thales | **Demo das regras** no Swagger: cadastra mídia (estoque 3) e cliente; R1 barra 5 unidades; R3 barra por saldo zero; recarrega saldo; compra passa. Mostrar paginação e filtros em `GET /produtos` | Demo ao vivo |
 | 8:00 | Thales | **Demo C★ Mensageiro**: logo após a compra, `GET /produtos?precisaReposicao=true` e `?sort=unidadesVendidas,desc` já mostram o efeito do consumer; mostrar o log `Repor "...": restam 2`. Mostrar a fila e a exchange no painel do RabbitMQ | Carta secreta (Extra) |
 | 10:00 | Thales | **Broker fora do ar**: `docker compose stop rabbitmq`, compra de novo, `POST /compra` responde `200` na hora, `WARN` no log. `docker compose start rabbitmq` e a próxima compra volta a atualizar o ranking | Critério: rota nunca trava |
-| 11:30 | José | **Demo C2 Caixa de Vidro**: o log da requisição com o mesmo `requisicaoId` em todas as linhas (INFO, WARN, ERROR), `logs/gamestore.json`, `/actuator/health` e a métrica `gamestore_compras_total`; rodar `./mvnw test` e mostrar 62 testes verdes (57 unitários + 5 E2E com Testcontainers) | Carta sorteada |
+| 11:30 | José | **Demo C2 Caixa de Vidro**: o log da requisição com o mesmo `requisicaoId` em todas as linhas (INFO, WARN, ERROR), `logs/gamestore.json`, `/actuator/health` e a métrica `gamestore_compras_total`; rodar `./mvnw test` e mostrar 64 testes verdes (59 unitários + 5 E2E com Testcontainers) | Carta sorteada |
 | 14:00 | Pedro | README: percorrer o índice (os 9 itens do checklist) e mostrar a seção "Limitações" | README |
 | 15:00 | | Fim. Perguntas | |
 

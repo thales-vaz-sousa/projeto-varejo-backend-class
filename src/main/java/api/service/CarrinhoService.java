@@ -77,7 +77,7 @@ public class CarrinhoService {
                 .orElseThrow(() -> new ProdutoNaoEncontradoException(dto.produtoId()));
 
         // R1: estoque > 0 e suficiente para o que já está no carrinho mais o novo pedido.
-        conferirEstoque(produto, carrinho.quantidadeDoProduto(produto.getId()) + dto.quantidade());
+        conferirEstoque(produto, somarQuantidades(carrinho.quantidadeDoProduto(produto.getId()), dto.quantidade()));
 
         carrinho.adicionarItem(produto, dto.quantidade());
         log.info("Carrinho {}: +{} x produto {}", carrinhoId, dto.quantidade(), produto.getId());
@@ -94,7 +94,7 @@ public class CarrinhoService {
         // Junta repetidos: [{1, 2}, {1, 1}] vira produto 1 com 3 unidades. LinkedHashMap mantém a ordem.
         Map<Long, Integer> pedido = new LinkedHashMap<>();
         for (ItemCarrinhoRequestDTO item : dto.itens()) {
-            pedido.merge(item.produtoId(), item.quantidade(), Integer::sum);
+            pedido.merge(item.produtoId(), item.quantidade(), CarrinhoService::somarQuantidades);
         }
 
         // Primeiro confere TUDO (existência e R1); só depois mexe no carrinho.
@@ -188,6 +188,16 @@ public class CarrinhoService {
         if (!produto.temEstoquePara(quantidade)) {
             throw new RegraDeNegocioException("R1: o produto " + produto.getNome()
                     + " não tem estoque suficiente (disponível: " + produto.getEstoque() + ")");
+        }
+    }
+
+    // Soma quantidades sem deixar o int estourar: 2147483647 + 2 viraria um número negativo (ou pequeno)
+    // e passaria pela R1. Um pedido desse tamanho nunca cabe no estoque, então vira 400.
+    private static int somarQuantidades(int a, int b) {
+        try {
+            return Math.addExact(a, b);
+        } catch (ArithmeticException e) {
+            throw new RegraDeNegocioException("R1: quantidade pedida grande demais para o estoque");
         }
     }
 }
