@@ -37,7 +37,33 @@ services:
       # Tenta cinco vezes antes de marcar o serviço como unhealthy.
       retries: 5
 
+  # Broker de mensagens (carta C★ Mensageiro Interestelar): a API publica um evento a cada compra
+  # e um consumer o processa em segundo plano.
+  rabbitmq:
+    # Imagem oficial com o painel de administração (management) já incluído.
+    image: rabbitmq:3.13-management-alpine
+    container_name: gamestore-rabbitmq
+    environment:
+      # Usuário e senha do broker (valores locais, só para desenvolvimento).
+      RABBITMQ_DEFAULT_USER: gamestore
+      RABBITMQ_DEFAULT_PASS: gamestore
+    ports:
+      # 5672 = protocolo AMQP, o que a aplicação usa para publicar e consumir.
+      - "5672:5672"
+      # 15672 = painel web: http://localhost:15672 (usuário e senha: gamestore).
+      - "15672:15672"
+    # Guarda filas e mensagens entre reinicializações.
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
 # Declara os volumes nomeados usados pelos serviços.
 volumes:
   # Mantém os dados do PostgreSQL entre reinicializações.
   postgres_data:
+  # Mantém filas e mensagens do RabbitMQ entre reinicializações.
+  rabbitmq_data:
