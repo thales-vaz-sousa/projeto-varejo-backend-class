@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,6 +40,7 @@ class CompraServiceTest {
     private CompraRepository repository;
     private CarrinhoRepository carrinhoRepository;
     private CompraService service;
+    private SimpleMeterRegistry metricas;
 
     private Cliente joao;
     private Produto donkeyKong;
@@ -48,7 +50,8 @@ class CompraServiceTest {
     void preparar() {
         repository = mock(CompraRepository.class);
         carrinhoRepository = mock(CarrinhoRepository.class);
-        service = new CompraService(repository, carrinhoRepository, new CompraMapper(new CarrinhoMapper()));
+        metricas = new SimpleMeterRegistry();
+        service = new CompraService(repository, carrinhoRepository, new CompraMapper(new CarrinhoMapper()), metricas);
 
         joao = cliente(1, "João", "200.00");
         donkeyKong = produto(1, "Fita Super Nintendo - Donkey Kong", "89.90", 3);
@@ -60,6 +63,11 @@ class CompraServiceTest {
             org.springframework.test.util.ReflectionTestUtils.setField(nova, "id", 10L);
             return nova;
         });
+    }
+
+    // Quantas vezes a métrica gamestore.compras{resultado=...} foi incrementada.
+    private double contagem(String resultado) {
+        return metricas.counter("gamestore.compras", "resultado", resultado).count();
     }
 
     @Nested
@@ -80,6 +88,7 @@ class CompraServiceTest {
             assertThat(joao.getSaldo()).isEqualByComparingTo("20.20");
             assertThat(carrinho.isFinalizado()).isTrue();
             verify(repository).save(any(Compra.class));
+            assertThat(contagem("sucesso")).isEqualTo(1.0);
         }
 
         @Test
@@ -108,6 +117,8 @@ class CompraServiceTest {
             assertThat(joao.getSaldo()).isEqualByComparingTo("200.00");
             assertThat(carrinho.isFinalizado()).isFalse();
             verify(repository, never()).save(any());
+            assertThat(contagem("r3_sem_saldo")).isEqualTo(1.0);
+            assertThat(contagem("sucesso")).isZero();
         }
 
         @Test
@@ -119,6 +130,7 @@ class CompraServiceTest {
             assertThatThrownBy(() -> service.finalizar(new CompraRequestDTO(1L)))
                     .isInstanceOf(RegraDeNegocioException.class)
                     .hasMessageStartingWith("R1:");
+            assertThat(contagem("r1_sem_estoque")).isEqualTo(1.0);
             assertThat(joao.getSaldo()).isEqualByComparingTo("200.00");
             verify(repository, never()).save(any());
         }

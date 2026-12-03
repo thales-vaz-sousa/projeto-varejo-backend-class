@@ -4,6 +4,7 @@ package api.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -42,12 +43,20 @@ public class CompraService {
     private final CompraRepository repository;
     private final CarrinhoRepository carrinhoRepository;
     private final CompraMapper mapper;
+    // C2: métrica de negócio. gamestore_compras_total{resultado="sucesso|r1_sem_estoque|r3_sem_saldo"}
+    // responde "quantas compras a loja está fechando e quantas as regras estão barrando?".
+    private final MeterRegistry metricas;
 
     public CompraService(CompraRepository repository, CarrinhoRepository carrinhoRepository,
-                         CompraMapper mapper) {
+                         CompraMapper mapper, MeterRegistry metricas) {
         this.repository = repository;
         this.carrinhoRepository = carrinhoRepository;
         this.mapper = mapper;
+        this.metricas = metricas;
+    }
+
+    private void contar(String resultado) {
+        metricas.counter("gamestore.compras", "resultado", resultado).increment();
     }
 
     // POST /compra. @Transactional: cobrar o saldo, baixar o estoque e gravar a
@@ -71,6 +80,7 @@ public class CompraService {
         for (ItemCarrinho item : carrinho.getItens()) {
             Produto produto = item.getProduto();
             if (!produto.temEstoquePara(item.getQuantidade())) {
+                contar("r1_sem_estoque");
                 throw new RegraDeNegocioException("R1: o produto " + produto.getNome()
                         + " não tem estoque suficiente (disponível: " + produto.getEstoque() + ")");
             }
@@ -80,6 +90,7 @@ public class CompraService {
         BigDecimal total = carrinho.calcularTotal();
         Cliente cliente = carrinho.getCliente();
         if (!cliente.temSaldoPara(total)) {
+            contar("r3_sem_saldo");
             throw new RegraDeNegocioException("R3: o cliente " + cliente.getNome()
                     + " não possui saldo suficiente para efetuar a compra (saldo: " + cliente.getSaldo()
                     + ", total: " + total + ")");
@@ -94,6 +105,7 @@ public class CompraService {
 
         // A data da compra quem decide é a API.
         Compra salva = repository.save(new Compra(carrinho, cliente, total, LocalDate.now()));
+        contar("sucesso");
         // Log estruturado: além da frase, os campos vão separados para o JSON (logs/gamestore.json),
         // e dá para filtrar "todas as compras do cliente 3" sem ler texto.
         log.atInfo()

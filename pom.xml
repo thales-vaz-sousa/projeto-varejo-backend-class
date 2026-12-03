@@ -98,6 +98,26 @@
             <!-- A mesma versão do exemplo da Aula 09. -->
             <version>2.9.1</version>
         </dependency>
+        <!-- Aula 13 (carta C2): Actuator expõe /actuator/health (a aplicação, o banco e o RabbitMQ
+             estão vivos?) e /actuator/prometheus (métricas). É a base da observabilidade. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Aula 13: Micrometer no formato Prometheus, para o /actuator/prometheus. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- Aula 12 (carta C★ Mensageiro Interestelar): cliente do RabbitMQ (Spring AMQP).
+             Traz o RabbitTemplate, para PUBLICAR, e o @RabbitListener, para CONSUMIR. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
         <!-- Aula 13 (carta C2): JUnit 5, Mockito (dublês), AssertJ (asserts legíveis) e o suporte
              a @SpringBootTest. Só existe na hora do teste (scope test): não vai para o jar. -->
         <dependency>
