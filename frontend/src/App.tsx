@@ -3,21 +3,39 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { ClientesPage } from './pages/ClientesPage'
 import { CarrinhosPage } from './pages/CarrinhosPage'
 import { ComprasPage } from './pages/ComprasPage'
+import { DocsPage } from './pages/DocsPage'
 import { alternarMudo, estaMudo, som } from './sons'
 
+// Cada aba tem a sua rota (/, /jogadores, /inventario, /recibos, /docs), sem biblioteca de rotas:
+// o Vite devolve o index.html para qualquer caminho e o App escolhe a tela pelo pathname.
 const abas = [
-  { id: 'produtos', titulo: 'Prateleira', icone: '▣' },
-  { id: 'clientes', titulo: 'Jogadores', icone: '☺' },
-  { id: 'carrinhos', titulo: 'Inventário', icone: '◆' },
-  { id: 'compras', titulo: 'Recibos', icone: '✉' },
+  { id: 'produtos', titulo: 'Prateleira', icone: '▣', rota: '/' },
+  { id: 'clientes', titulo: 'Jogadores', icone: '☺', rota: '/jogadores' },
+  { id: 'carrinhos', titulo: 'Inventário', icone: '◆', rota: '/inventario' },
+  { id: 'compras', titulo: 'Recibos', icone: '✉', rota: '/recibos' },
+  { id: 'docs', titulo: 'Docs', icone: '▤', rota: '/docs' },
 ] as const
 type Aba = (typeof abas)[number]['id']
+
+const abaDaUrl = (): Aba => abas.find((a) => a.rota === location.pathname)?.id ?? 'produtos'
 
 // Easter egg: digitar a palavra secreta em qualquer lugar fora de um campo liga o MODO TURBO.
 const SEGREDO = 'pixel'
 
 export default function App() {
-  const [aba, setAba] = useState<Aba>('produtos')
+  const [aba, setAba] = useState<Aba>(abaDaUrl)
+
+  useEffect(() => {
+    const onPop = () => setAba(abaDaUrl())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const irPara = (id: Aba) => {
+    const rota = abas.find((a) => a.id === id)!.rota
+    if (location.pathname !== rota) history.pushState(null, '', rota)
+    setAba(id)
+  }
   const [mudo, setMudo] = useState(estaMudo())
   const [turbo, setTurbo] = useState(false)
   const [fichas, setFichas] = useState(0)
@@ -38,7 +56,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className={`flicker mx-auto max-w-6xl px-4 py-8 ${turbo ? 'turbo' : ''}`}>
+    <div id="top" className={`flicker mx-auto max-w-6xl px-4 py-8 ${turbo ? 'turbo' : ''}`}>
       <header className="mb-8 flex flex-wrap items-end justify-between gap-6 border-b-2 border-fosforo-dim pb-6">
         <div>
           <button
@@ -73,7 +91,7 @@ export default function App() {
                 key={a.id}
                 onClick={() => {
                   som.clique()
-                  setAba(a.id)
+                  irPara(a.id)
                 }}
                 className={`border-2 px-3 py-2 font-pixel text-sm uppercase ${
                   aba === a.id
@@ -106,6 +124,7 @@ export default function App() {
       {aba === 'clientes' && <ClientesPage />}
       {aba === 'carrinhos' && <CarrinhosPage />}
       {aba === 'compras' && <ComprasPage />}
+      {aba === 'docs' && <DocsPage />}
 
       <footer className="mt-12 border-t-2 border-fosforo-dim pt-4 text-center text-lg text-fosforo-dim">
         © 199X GameStore · Seja gentil, rebobine a fita · <span className="blink">_</span>
