@@ -40,3 +40,8 @@ build/
 
 ### Obsidian ###
 .obsidian/
+### IntelliJ IDEA (pasta inteira: cada um tem a sua) ###
+.idea/
+
+### Logs da aplicação (logs/gamestore.json) ###
+logs/
