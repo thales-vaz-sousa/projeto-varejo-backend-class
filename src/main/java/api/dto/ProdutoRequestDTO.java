@@ -32,6 +32,9 @@ public record ProdutoRequestDTO(
         @Schema(description = "Unidades em estoque", example = "5")
         @NotNull(message = "R2: o estoque é obrigatório")
         @PositiveOrZero(message = "O estoque não pode ser negativo")
-        Integer estoque
+        Integer estoque,
+        @Schema(description = "Estoque a partir do qual o produto entra na lista de reposição (opcional; padrão 2)", example = "2")
+        @PositiveOrZero(message = "O estoque mínimo não pode ser negativo")
+        Integer estoqueMinimo
 ) {
 }

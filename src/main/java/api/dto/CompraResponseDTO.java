@@ -16,6 +16,8 @@ public record CompraResponseDTO(
         @Schema(description = "Id da compra", example = "1")
         Long id,
 
+        @Schema(description = "Id do cliente que comprou", example = "1")
+        Long clienteId,
         @Schema(description = "Nome do cliente que comprou", example = "João")
         String clienteNome,
 
@@ -26,6 +28,8 @@ public record CompraResponseDTO(
         BigDecimal valorTotal,
 
         @Schema(description = "Dia da compra", example = "2026-10-06")
-        LocalDate dataCompra
+        LocalDate dataCompra,
+        @Schema(description = "Se a compra foi estornada (saldo devolvido e estoque reposto)", example = "false")
+        boolean estornada
 ) {
 }

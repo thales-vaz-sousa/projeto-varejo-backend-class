@@ -1,0 +1,12 @@
+# O que NÃO entra no contexto do build da imagem (o build fica mais rápido e nada desnecessário vai para dentro dela).
+target/
+logs/
+.git/
+.idea/
+.vscode/
+*.iml
+docs/
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

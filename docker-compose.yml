@@ -13,15 +13,15 @@ services:
     # Define as variáveis que o PostgreSQL lê na primeira inicialização.
     environment:
       # Cria o banco lógico usado pela aplicação.
-      POSTGRES_DB: gamestore
+      POSTGRES_DB: ${POSTGRES_DB:-gamestore}
       # Cria o usuário dono do banco.
-      POSTGRES_USER: gamestore
+      POSTGRES_USER: ${POSTGRES_USER:-gamestore}
       # Define a senha do usuário do banco (valor local, só para desenvolvimento).
-      POSTGRES_PASSWORD: gamestore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gamestore}
     # Publica a porta interna do banco no computador host.
     ports:
       # Usa 5438 no host para não conflitar com o template (5437) nem com os bancos das Aulas 08 e 09.
-      - "5438:5432"
+      - "${POSTGRES_PORTA:-5438}:5432"
     # Guarda os dados fora do ciclo de vida do container.
     volumes:
       # Monta o volume nomeado no diretório padrão de dados do PostgreSQL.
@@ -37,7 +37,63 @@ services:
       # Tenta cinco vezes antes de marcar o serviço como unhealthy.
       retries: 5
 
+  # Broker de mensagens (carta C★ Mensageiro Interestelar): a API publica um evento a cada compra
+  # e um consumer o processa em segundo plano.
+  rabbitmq:
+    # Imagem oficial com o painel de administração (management) já incluído.
+    image: rabbitmq:3.13-management-alpine
+    container_name: gamestore-rabbitmq
+    environment:
+      # Usuário e senha do broker (valores locais, só para desenvolvimento).
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-gamestore}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-gamestore}
+    ports:
+      # 5672 = protocolo AMQP, o que a aplicação usa para publicar e consumir.
+      - "${RABBITMQ_PORTA:-5672}:5672"
+      # 15672 = painel web: http://localhost:15672 (usuário e senha: gamestore).
+      - "${RABBITMQ_PAINEL_PORTA:-15672}:15672"
+    # Guarda filas e mensagens entre reinicializações.
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # A própria API (carta C5 da Aula 16, como apoio à demo): "docker compose up" sobe o sistema completo.
+  # Para desenvolver pela IDE, suba só a infraestrutura: docker compose up -d postgres rabbitmq
+  api:
+    build: .
+    container_name: gamestore-api
+    # Só começa quando o banco e o RabbitMQ estiverem saudáveis.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      # Dentro da rede do Compose, o banco e o broker são achados pelo NOME do serviço (não por localhost)
+      # e pela porta INTERNA do container.
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-gamestore}
+      POSTGRES_USER: ${POSTGRES_USER:-gamestore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gamestore}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORTA: 5672
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-gamestore}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-gamestore}
+    ports:
+      - "${API_PORTA:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      retries: 5
+
 # Declara os volumes nomeados usados pelos serviços.
 volumes:
   # Mantém os dados do PostgreSQL entre reinicializações.
   postgres_data:
+  # Mantém filas e mensagens do RabbitMQ entre reinicializações.
+  rabbitmq_data:

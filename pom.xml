@@ -29,6 +29,8 @@
         <java.version>25</java.version>
         <!-- Faz o Maven tratar os arquivos de texto como UTF-8. -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Valor vazio para o @{argLine} do Surefire quando nenhum outro plugin (ex.: JaCoCo) preencher. -->
+        <argLine></argLine>
     </properties>
 
     <dependencies>
@@ -96,6 +98,64 @@
             <!-- A mesma versão do exemplo da Aula 09. -->
             <version>2.9.1</version>
         </dependency>
+        <!-- Aula 13 (carta C2): Actuator expõe /actuator/health (a aplicação, o banco e o RabbitMQ
+             estão vivos?) e /actuator/prometheus (métricas). É a base da observabilidade. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Aula 13: Micrometer no formato Prometheus, para o /actuator/prometheus. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- Aula 12 (carta C★ Mensageiro Interestelar): cliente do RabbitMQ (Spring AMQP).
+             Traz o RabbitTemplate, para PUBLICAR, e o @RabbitListener, para CONSUMIR. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
+        <!-- Aula 13 (carta C2): JUnit 5, Mockito (dublês), AssertJ (asserts legíveis) e o suporte
+             a @SpringBootTest. Só existe na hora do teste (scope test): não vai para o jar. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Testes E2E (carta C★): sobe PostgreSQL e RabbitMQ REAIS em containers durante o teste e
+             derruba no final. O spring-boot-testcontainers liga o container à configuração do Spring
+             (@ServiceConnection). Precisa do Docker aberto; sem ele os E2E são pulados. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>rabbitmq</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Awaitility: espera, com limite de tempo, o consumo ASSÍNCRONO da fila (sem Thread.sleep). -->
+        <dependency>
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -107,6 +167,28 @@
                 <groupId>org.springframework.boot</groupId>
                 <!-- Plugin que executa e empacota a aplicação Spring Boot. -->
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!-- Surefire é quem roda os testes no "./mvnw test" (versão 3.x: as antigas não enxergam o JUnit 5).
+                 O argLine carrega o Mockito como agente da JVM: no Java 21+ ele não pode mais se
+                 "auto-anexar" sem aviso, e no futuro sem erro. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+                </configuration>
+            </plugin>
+            <!-- Descobre o caminho do jar do Mockito (propriedade org.mockito:mockito-core:jar) para o argLine acima. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

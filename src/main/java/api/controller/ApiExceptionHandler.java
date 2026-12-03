@@ -11,17 +11,23 @@ import java.util.Comparator;
 import java.util.List;
 
 // Importa o enum com os status HTTP conhecidos pelo Spring.
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 // Importa o tipo usado para montar uma resposta HTTP completa.
 import org.springframework.http.ResponseEntity;
 // Importa a exceção lançada quando o corpo não é um JSON legível.
 import org.springframework.http.converter.HttpMessageNotReadableException;
 // Importa a exceção lançada quando o @Valid reprova o DTO.
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 // Importa a anotação que marca um método como tratador de exceção.
 import org.springframework.web.bind.annotation.ExceptionHandler;
 // Importa a anotação que aplica o tratador a todos os controllers.
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 // Importa a requisição HTTP, de onde sai o "caminho" do erro.
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,6 +56,11 @@ import api.service.RegraDeNegocioException;
 // Registra esta classe para tratar exceções lançadas pelos controllers.
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    // C2: todo erro passa por aqui, então é aqui que ele vira log. 4xx = WARN (o pedido foi
+    // recusado, a aplicação está bem: R1, R2, R3, 404...). 5xx = ERROR com stack trace (bug nosso).
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
 
     // 404: trata a classe-mãe, então vale para toda exceção que herda dela --
     // a resposta é a mesma, só a mensagem muda (e já vem pronta de cada exceção).
@@ -91,10 +102,43 @@ public class ApiExceptionHandler {
     }
 
     // Monta o ErroDTO e a resposta HTTP -- um lugar só, igual a um mapper.
+    // Parâmetro de URL com tipo errado: ?precoMin=abc, ?dataInicio=31/12/2026, /produto/abc.
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErroDTO> tratarParametroInvalido(MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "Parâmetro inválido: " + e.getName() + " = " + e.getValue(), request, List.of());
+    }
+
+    // Ordenação por um campo que não existe: ?sort=banana. O Spring Data às vezes embrulha a
+    // PropertyReferenceException numa InvalidDataAccessApiUsageException; tratamos as duas.
+    @ExceptionHandler({PropertyReferenceException.class, InvalidDataAccessApiUsageException.class})
+    public ResponseEntity<ErroDTO> tratarOrdenacaoInvalida(RuntimeException e, HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "Ordenação inválida: use um campo da resposta, ex.: sort=nome,asc", request, List.of());
+    }
+
+    // Qualquer outra exceção é bug: 500 com mensagem genérica (sem stack trace para o cliente)
+    // e ERROR no log com o stack trace inteiro e o requisicaoId para achar o caso.
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErroDTO> tratarErroInesperado(Exception e, HttpServletRequest request) {
+        // Erros do próprio Spring MVC (rota inexistente = 404, verbo errado = 405, JSON no
+        // Content-Type errado = 415...) já sabem o status certo: não são bug, saem com ele.
+        if (e instanceof ErrorResponse respostaDoSpring) {
+            HttpStatus status = HttpStatus.valueOf(respostaDoSpring.getStatusCode().value());
+            return responder(status, status.getReasonPhrase() + ": " + e.getMessage(), request, List.of());
+        }
+        log.error("Erro inesperado em {} {}", request.getMethod(), request.getRequestURI(), e);
+        return responder(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Erro interno: tente de novo; se persistir, informe o X-Request-Id ao suporte", request, List.of());
+    }
+
     private ResponseEntity<ErroDTO> responder(HttpStatus status, String mensagem, HttpServletRequest request,
                                               List<CampoErroDTO> campos) {
         // getReasonPhrase(): "Not Found", "Bad Request"... O timestamp é cortado
         // nos segundos: "2026-10-06T19:30:00", sem os nanossegundos do relógio.
+        if (status.is4xxClientError()) {
+            log.warn("{} {} recusada com {}: {}", request.getMethod(), request.getRequestURI(), status.value(), mensagem);
+        }
         ErroDTO erro = new ErroDTO(status.value(), status.getReasonPhrase(), mensagem,
                 request.getRequestURI(), LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS), campos);
         // O status vai na linha de status HTTP e também dentro do corpo.

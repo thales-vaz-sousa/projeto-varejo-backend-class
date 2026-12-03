@@ -72,4 +72,9 @@ public class ItemCarrinho {
     public BigDecimal getSubtotal() {
         return produto.getPreco().multiply(BigDecimal.valueOf(quantidade));
     }
+
+    // PUT /carrinho/{id}/itens/{produtoId}: troca a quantidade (o Service já conferiu a R1).
+    public void definirQuantidade(int quantidade) {
+        this.quantidade = quantidade;
+    }
 }

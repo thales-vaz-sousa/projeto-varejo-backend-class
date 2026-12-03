@@ -76,4 +76,10 @@ public class Cliente {
     public void debitar(BigDecimal valor) {
         this.saldo = this.saldo.subtract(valor);
     }
+
+    // PUT /cliente/{id}: troca os dados cadastrais. O saldo só muda por recarga, compra ou estorno.
+    public void atualizar(String nome, String email) {
+        this.nome = nome;
+        this.email = email;
+    }
 }
