@@ -128,14 +128,23 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T
 }
 
-// As listas são paginadas; pedimos uma página grande e usamos só o conteúdo.
+// As listas são paginadas e o backend limita size a 100: percorremos todas as
+// páginas para que nenhum registro fique de fora das telas.
+const TAMANHO_PAGINA = 100
+const MAX_PAGINAS = 50
+
 const listar = async <T,>(path: string, params: Record<string, string | undefined> = {}) => {
-  const q = new URLSearchParams({ size: '200' })
-  for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, v)
-  const data = await request<Pagina<T> | T[] | undefined>('GET', `${path}?${q}`)
-  if (Array.isArray(data)) return data
-  if (data && Array.isArray(data.content)) return data.content
-  throw semSinal(path)
+  const todos: T[] = []
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    const q = new URLSearchParams({ size: String(TAMANHO_PAGINA), page: String(pagina) })
+    for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, v)
+    const data = await request<Pagina<T> | T[] | undefined>('GET', `${path}?${q}`)
+    if (Array.isArray(data)) return data
+    if (!data || !Array.isArray(data.content)) throw semSinal(path)
+    todos.push(...data.content)
+    if (pagina + 1 >= data.page.totalPages) break
+  }
+  return todos
 }
 
 export const api = {

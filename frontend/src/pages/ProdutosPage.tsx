@@ -20,7 +20,13 @@ const num = (v: string) => (v === '' ? (null as unknown as number) : Number(v))
 export function ProdutosPage() {
   const qc = useQueryClient()
   const [sort, setSort] = useState('id,asc')
-  const produtos = useQuery({ queryKey: ['produtos', sort], queryFn: () => api.listarProdutos(sort) })
+  // unidadesVendidas e precisaReposicao são atualizados de forma assíncrona pelo consumer
+  // do RabbitMQ, então a prateleira se atualiza sozinha a cada poucos segundos.
+  const produtos = useQuery({
+    queryKey: ['produtos', sort],
+    queryFn: () => api.listarProdutos(sort),
+    refetchInterval: 4000,
+  })
 
   const [nome, setNome] = useState('')
   const [preco, setPreco] = useState('')

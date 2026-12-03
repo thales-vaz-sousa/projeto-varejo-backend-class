@@ -89,7 +89,9 @@ export function CarrinhosPage() {
       </div>
 
       {atual ? (
-        <CarrinhoDetalhe key={atual} id={atual} />
+        // Ao finalizar, o carrinho sai da lista de abertos; congelamos o id selecionado
+        // para o detalhe (e o recibo LEVEL CLEAR) continuar na tela.
+        <CarrinhoDetalhe key={atual} id={atual} onComprado={() => setAtivo(atual)} />
       ) : (
         <section className="card grid place-items-center text-center text-fosforo-dim">
           <p className="font-pixel text-sm leading-loose">
@@ -103,7 +105,7 @@ export function CarrinhosPage() {
   )
 }
 
-function CarrinhoDetalhe({ id }: { id: number }) {
+function CarrinhoDetalhe({ id, onComprado }: { id: number; onComprado: () => void }) {
   const qc = useQueryClient()
   const carrinho = useQuery({ queryKey: ['carrinho', id], queryFn: () => api.buscarCarrinho(id) })
   const produtos = useQuery({ queryKey: ['produtos', 'id,asc'], queryFn: () => api.listarProdutos() })
@@ -135,6 +137,7 @@ function CarrinhoDetalhe({ id }: { id: number }) {
 
   const comprar = useMutation({
     mutationFn: () => api.finalizarCompra(id),
+    onMutate: onComprado,
     onSuccess: (compra) => {
       som.vitoria()
       setRecibo(compra)
