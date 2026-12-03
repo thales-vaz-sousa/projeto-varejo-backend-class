@@ -151,6 +151,7 @@ O contrato completo, com todos os DTOs, está em [docs/contrato-da-api.md](docs/
 | `GET` | `/compras` | Lista as compras (mais recentes primeiro) | `clienteId`, `dataInicio`, `dataFim`, `estornada` | `200` | `400` |
 | `GET` | `/compra/{id}` | Busca uma compra | | `200` | `404` |
 | `DELETE` | `/compra/{id}` | Estorna a compra (devolve saldo e estoque) | | `200` | `400`, `404` |
+| `GET` | `/eventos` | Feed ao vivo do RabbitMQ: últimos 300 eventos publicados, consumidos e processados | `depois` | `200` | |
 | `GET` | `/actuator/health` | A API, o banco e o RabbitMQ estão vivos? | | `200` | |
 | `GET` | `/actuator/prometheus` | Métricas | | `200` | |
 
@@ -335,6 +336,8 @@ npm run dev                   # abre em http://localhost:5173
 ```
 
 O Vite repassa `/api/*` para a API em `http://localhost:8080`, então não precisa de CORS. Telas: **Prateleira** (produtos, R2, ranking e alerta de reposição), **Jogadores** (clientes e saldo), **Inventário** (carrinhos e compra, R1 e R3) e **Recibos** (compras e estorno). Os erros da API aparecem com a regra violada. Os nomes de jogos sugeridos pelo botão 🎲 são fictícios.
+
+**Feed do RabbitMQ em várias abas.** O feed da tela **Ao Vivo** vem da API (`GET /eventos`), que guarda em memória os últimos 300 eventos da mensageria: o publisher mandou para a exchange, o consumer recebeu, processou (ou ignorou um duplicado), alerta de reposição, compra barrada. Por isso qualquer aba mostra o mesmo feed, e uma aba aberta no meio do caos já chega com o histórico. Para projetar só o feed em tela cheia, abra <http://localhost:5173/telao> (ou o botão **⧉ Telão** na tela Ao Vivo).
 
 ### Rodando os testes
 
