@@ -59,6 +59,19 @@ body::before {
 }
 .flicker { animation: flicker 4s infinite; }
 
+@keyframes alerta-flash {
+  0%, 100% { background: transparent; }
+  25%, 75% { background: rgba(255, 43, 214, 0.35); box-shadow: 0 0 24px rgba(255, 43, 214, 0.6); }
+  50% { background: transparent; }
+}
+.alerta-flash { animation: alerta-flash 0.8s steps(2) 4; }
+
+@keyframes linha-nova {
+  from { background: rgba(57, 255, 20, 0.3); }
+  to { background: transparent; }
+}
+.linha-nova { animation: linha-nova 1.2s ease-out; }
+
 @keyframes rainbow {
   to { filter: hue-rotate(360deg); }
 }

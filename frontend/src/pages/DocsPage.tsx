@@ -2,6 +2,7 @@
 // API (src/main/java/api) e deste frontend. Pensada para estudo e para a apresentação.
 
 import type { ReactNode } from 'react'
+import { SimuladorFluxo } from '../components/SimuladorFluxo'
 
 const F = '#39ff14' // fósforo
 const D = '#1f8a0e' // fósforo apagado
@@ -256,6 +257,7 @@ export function DocsPage() {
 
       {/* ------------------------------------------------------------ 4. FLUXO DA COMPRA */}
       <Secao id="compra" fase={4} titulo="Fluxo de uma compra, ponta a ponta">
+        <SimuladorFluxo />
         <Diagrama vb="0 0 960 470" titulo="Diagrama de sequência da compra">
           {[
             { x: 70, t: 'FRONTEND', c: C },

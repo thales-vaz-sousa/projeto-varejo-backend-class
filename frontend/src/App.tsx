@@ -4,6 +4,7 @@ import { ClientesPage } from './pages/ClientesPage'
 import { CarrinhosPage } from './pages/CarrinhosPage'
 import { ComprasPage } from './pages/ComprasPage'
 import { DocsPage } from './pages/DocsPage'
+import { AoVivoPage } from './pages/AoVivoPage'
 import { alternarMudo, estaMudo, som } from './sons'
 
 // Cada aba tem a sua rota (/, /jogadores, /inventario, /recibos, /docs), sem biblioteca de rotas:
@@ -13,6 +14,7 @@ const abas = [
   { id: 'clientes', titulo: 'Jogadores', icone: '☺', rota: '/jogadores' },
   { id: 'carrinhos', titulo: 'Inventário', icone: '◆', rota: '/inventario' },
   { id: 'compras', titulo: 'Recibos', icone: '✉', rota: '/recibos' },
+  { id: 'aovivo', titulo: 'Ao Vivo', icone: '📡', rota: '/ao-vivo' },
   { id: 'docs', titulo: 'Docs', icone: '▤', rota: '/docs' },
 ] as const
 type Aba = (typeof abas)[number]['id']
@@ -85,7 +87,7 @@ export default function App() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <nav className="flex gap-2">
+          <nav className="flex flex-wrap gap-2">
             {abas.map((a) => (
               <button
                 key={a.id}
@@ -93,7 +95,7 @@ export default function App() {
                   som.clique()
                   irPara(a.id)
                 }}
-                className={`border-2 px-3 py-2 font-pixel text-sm uppercase ${
+                className={`whitespace-nowrap border-2 px-3 py-2 font-pixel text-sm uppercase ${
                   aba === a.id
                     ? 'border-magenta bg-magenta text-black'
                     : 'border-fosforo-dim text-fosforo hover:border-fosforo'
@@ -124,6 +126,7 @@ export default function App() {
       {aba === 'clientes' && <ClientesPage />}
       {aba === 'carrinhos' && <CarrinhosPage />}
       {aba === 'compras' && <ComprasPage />}
+      {aba === 'aovivo' && <AoVivoPage />}
       {aba === 'docs' && <DocsPage />}
 
       <footer className="mt-12 border-t-2 border-fosforo-dim pt-4 text-center text-lg text-fosforo-dim">
