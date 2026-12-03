@@ -324,6 +324,18 @@ docker compose up -d postgres rabbitmq   # só a infraestrutura
 ./mvnw spring-boot:run                   # Windows: .\mvnw.cmd spring-boot:run
 ```
 
+### Frontend (Locadora Retrô)
+
+Interface web em `frontend/` (Vite + React + TypeScript + Tailwind + TanStack Query). Pré-requisito: Node 20+. Com a API no ar:
+
+```bash
+cd frontend
+npm install
+npm run dev                   # abre em http://localhost:5173
+```
+
+O Vite repassa `/api/*` para a API em `http://localhost:8080`, então não precisa de CORS. Telas: **Prateleira** (produtos, R2, ranking e alerta de reposição), **Jogadores** (clientes e saldo), **Inventário** (carrinhos e compra, R1 e R3) e **Recibos** (compras e estorno). Os erros da API aparecem com a regra violada. Os nomes de jogos sugeridos pelo botão 🎲 são fictícios.
+
 ### Rodando os testes
 
 ```bash
