@@ -89,4 +89,25 @@ class ProdutoServiceTest {
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("está em carrinhos");
     }
+
+    @Test
+    @DisplayName("R2 no atualizar: preço zero é recusado e o produto não muda")
+    void r2AtualizarPrecoZero() {
+        Produto produto = produto(1, "Donkey Kong", "89.90", 5);
+        when(repository.findById(1L)).thenReturn(Optional.of(produto));
+
+        assertThatThrownBy(() -> service.atualizar(1L, new ProdutoRequestDTO("Donkey Kong", BigDecimal.ZERO, 5, null)))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessageStartingWith("R2:");
+        assertThat(produto.getPreco()).isEqualByComparingTo("89.90");
+    }
+
+    @Test
+    @DisplayName("R2 no cadastro: estoque negativo é recusado")
+    void r2EstoqueNegativo() {
+        assertThatThrownBy(() -> service.criar(new ProdutoRequestDTO("Sonic", new BigDecimal("10"), -1, null)))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessageStartingWith("R2:");
+        verify(repository, never()).save(any());
+    }
 }

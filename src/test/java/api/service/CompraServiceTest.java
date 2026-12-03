@@ -144,6 +144,35 @@ class CompraServiceTest {
         }
 
         @Test
+        @DisplayName("R1 com dois produtos: se o segundo não tem estoque, o primeiro também não baixa")
+        void r1SegundoItemSemEstoqueNaoBaixaOPrimeiro() {
+            Produto sonic = produto(2, "Cartucho Mega Drive - Sonic", "30.00", 1);
+            carrinho.adicionarItem(donkeyKong, 1);
+            carrinho.adicionarItem(sonic, 1);
+            sonic.baixarEstoque(1); // o Sonic acabou depois de entrar no carrinho
+
+            assertThatThrownBy(() -> service.finalizar(new CompraRequestDTO(1L)))
+                    .isInstanceOf(RegraDeNegocioException.class)
+                    .hasMessageStartingWith("R1:")
+                    .hasMessageContaining("Sonic");
+            assertThat(donkeyKong.getEstoque()).isEqualTo(3); // nada baixou: a R1 confere tudo antes
+            assertThat(joao.getSaldo()).isEqualByComparingTo("200.00");
+            assertThat(carrinho.isFinalizado()).isFalse();
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("R1: produto com estoque zero barra a compra")
+        void r1EstoqueZero() {
+            carrinho.adicionarItem(donkeyKong, 1);
+            donkeyKong.baixarEstoque(3); // zerou
+
+            assertThatThrownBy(() -> service.finalizar(new CompraRequestDTO(1L)))
+                    .isInstanceOf(RegraDeNegocioException.class)
+                    .hasMessageContaining("disponível: 0");
+        }
+
+        @Test
         @DisplayName("carrinho vazio não vira compra")
         void carrinhoVazio() {
             assertThatThrownBy(() -> service.finalizar(new CompraRequestDTO(1L)))

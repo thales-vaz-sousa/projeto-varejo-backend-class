@@ -2,6 +2,8 @@
 package api.service;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import api.dto.CarrinhoAtualizacaoRequestDTO;
 import api.dto.CarrinhoRequestDTO;
 import api.dto.CarrinhoResponseDTO;
 import api.dto.ItemCarrinhoRequestDTO;
@@ -26,13 +29,14 @@ import api.repository.ClienteRepository;
 import api.repository.ProdutoRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: abrir o carrinho de um cliente, pôr, trocar e tirar produtos,
+// RESPONSABILIDADE: abrir o carrinho de um cliente, pôr, trocar e tirar produtos (um a um ou
+//                   todos de uma vez, no PUT /carrinho/{id}),
 //                   consultá-lo e apagá-lo. O ItemCarrinho é parte do carrinho
 //                   (agregado): não tem Service próprio, é sempre mexido por aqui.
 // REGRAS: R1 (só entra no carrinho produto com estoque). A conferência final
 //         acontece de novo no CompraService, porque o estoque pode mudar entre
 //         pôr no carrinho e pagar.
-// ROTAS ATENDIDAS: POST /carrinho, GET /carrinhos, GET /carrinho/{id}, DELETE /carrinho/{id},
+// ROTAS ATENDIDAS: POST /carrinho, GET /carrinhos, GET /carrinho/{id}, PUT /carrinho/{id}, DELETE /carrinho/{id},
 //                 POST /carrinho/{id}/itens, PUT e DELETE /carrinho/{id}/itens/{produtoId}.
 // SITUAÇÃO: implementada.
 @Service
@@ -73,10 +77,47 @@ public class CarrinhoService {
                 .orElseThrow(() -> new ProdutoNaoEncontradoException(dto.produtoId()));
 
         // R1: estoque > 0 e suficiente para o que já está no carrinho mais o novo pedido.
-        conferirEstoque(produto, carrinho.quantidadeDoProduto(produto.getId()) + dto.quantidade());
+        conferirEstoque(produto, somarQuantidades(carrinho.quantidadeDoProduto(produto.getId()), dto.quantidade()));
 
         carrinho.adicionarItem(produto, dto.quantidade());
         log.info("Carrinho {}: +{} x produto {}", carrinhoId, dto.quantidade(), produto.getId());
+        return mapper.toResponse(carrinho);
+    }
+
+    // PUT /carrinho/{id}: troca os itens do carrinho de uma vez. A lista enviada substitui a atual:
+    // produto que não vier sai, produto que vier fica com a quantidade pedida (repetido na lista soma).
+    // Tudo ou nada: se um produto não existe (404) ou fere a R1 (400), o carrinho fica como estava.
+    @Transactional
+    public CarrinhoResponseDTO atualizar(Long carrinhoId, CarrinhoAtualizacaoRequestDTO dto) {
+        Carrinho carrinho = buscarAberto(carrinhoId);
+
+        // Junta repetidos: [{1, 2}, {1, 1}] vira produto 1 com 3 unidades. LinkedHashMap mantém a ordem.
+        Map<Long, Integer> pedido = new LinkedHashMap<>();
+        for (ItemCarrinhoRequestDTO item : dto.itens()) {
+            pedido.merge(item.produtoId(), item.quantidade(), CarrinhoService::somarQuantidades);
+        }
+
+        // Primeiro confere TUDO (existência e R1); só depois mexe no carrinho.
+        Map<Long, Produto> produtos = new LinkedHashMap<>();
+        pedido.forEach((produtoId, quantidade) -> {
+            Produto produto = produtoRepository.findById(produtoId)
+                    .orElseThrow(() -> new ProdutoNaoEncontradoException(produtoId));
+            conferirEstoque(produto, quantidade);
+            produtos.put(produtoId, produto);
+        });
+
+        // Tira o que não veio, ajusta o que já estava e põe o que é novo. Não apaga e recria os itens
+        // de propósito: o banco tem UNIQUE (carrinho_id, produto_id), e o Hibernate faria o INSERT antes do DELETE.
+        carrinho.getItens().stream()
+                .map(item -> item.getProduto().getId())
+                .filter(produtoId -> !pedido.containsKey(produtoId))
+                .toList()
+                .forEach(carrinho::removerItem);
+        pedido.forEach((produtoId, quantidade) -> carrinho.itemDoProduto(produtoId).ifPresentOrElse(
+                item -> item.definirQuantidade(quantidade),
+                () -> carrinho.adicionarItem(produtos.get(produtoId), quantidade)));
+
+        log.info("Carrinho {} atualizado: {} produto(s), total {}", carrinhoId, pedido.size(), carrinho.calcularTotal());
         return mapper.toResponse(carrinho);
     }
 
@@ -147,6 +188,16 @@ public class CarrinhoService {
         if (!produto.temEstoquePara(quantidade)) {
             throw new RegraDeNegocioException("R1: o produto " + produto.getNome()
                     + " não tem estoque suficiente (disponível: " + produto.getEstoque() + ")");
+        }
+    }
+
+    // Soma quantidades sem deixar o int estourar: 2147483647 + 2 viraria um número negativo (ou pequeno)
+    // e passaria pela R1. Um pedido desse tamanho nunca cabe no estoque, então vira 400.
+    private static int somarQuantidades(int a, int b) {
+        try {
+            return Math.addExact(a, b);
+        } catch (ArithmeticException e) {
+            throw new RegraDeNegocioException("R1: quantidade pedida grande demais para o estoque");
         }
     }
 }

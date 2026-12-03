@@ -89,13 +89,15 @@ public class ProdutoController {
     }
 
     @Operation(summary = "Deleta um produto pelo id")
-    @ApiResponse(responseCode = "200", description = "Produto deletado")
+    @ApiResponse(responseCode = "204", description = "Produto deletado")
     @ApiResponse(responseCode = "400", description = "O produto já está em carrinhos e não pode ser apagado",
             content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @ApiResponse(responseCode = "404", description = "Não existe produto com esse id",
             content = @Content(schema = @Schema(implementation = ErroDTO.class)))
     @DeleteMapping("/produto/{id}")
-    public void deletar(@Parameter(description = "Id do produto", example = "1") @PathVariable Long id) {
+    public ResponseEntity<Void> deletar(@Parameter(description = "Id do produto", example = "1") @PathVariable Long id) {
         service.deletar(id);
+        // 204 sem corpo, igual a DELETE /cliente/{id} e DELETE /carrinho/{id}.
+        return ResponseEntity.noContent().build();
     }
 }

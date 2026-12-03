@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import api.dto.CarrinhoAtualizacaoRequestDTO;
 import api.dto.CarrinhoRequestDTO;
 import api.dto.CarrinhoResponseDTO;
 import api.dto.ErroDTO;
@@ -84,6 +85,21 @@ public class CarrinhoController {
             @Parameter(description = "true: já pagos; false: abertos") @RequestParam(required = false) Boolean finalizado,
             @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable paginacao) {
         return service.listarTodos(clienteId, finalizado, paginacao);
+    }
+
+    @Operation(summary = "Atualiza o carrinho inteiro (substitui os itens)",
+            description = "A lista enviada substitui os itens atuais: o que não vier sai, o que vier fica com a "
+                    + "quantidade pedida. Lista vazia esvazia o carrinho. R1 vale para cada produto; se algum falhar, nada muda.")
+    @ApiResponse(responseCode = "200", description = "Carrinho atualizado")
+    @ApiResponse(responseCode = "400", description = "Corpo inválido, carrinho já finalizado ou regra R1 violada",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "O carrinho ou algum produto não existe",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @PutMapping("/carrinho/{idCarrinho}")
+    public CarrinhoResponseDTO atualizar(
+            @Parameter(description = "Id do carrinho", example = "1") @PathVariable Long idCarrinho,
+            @Valid @RequestBody CarrinhoAtualizacaoRequestDTO dto) {
+        return service.atualizar(idCarrinho, dto);
     }
 
     @Operation(summary = "Troca a quantidade de um item do carrinho", description = "R1: a quantidade nova precisa caber no estoque.")

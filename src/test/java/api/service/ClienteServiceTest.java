@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import api.dto.ClienteRequestDTO;
+import api.dto.ClienteResponseDTO;
 import api.dto.SaldoClienteRequestDTO;
 import api.mapper.ClienteMapper;
 import api.model.Cliente;
@@ -74,5 +76,39 @@ class ClienteServiceTest {
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("João");
         verify(repository, never()).delete(any(Cliente.class));
+    }
+
+    @Test
+    @DisplayName("cadastrar grava o cliente com saldo zerado")
+    void cadastrar() {
+        when(repository.save(any(Cliente.class))).thenAnswer(inv -> {
+            Cliente novo = inv.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(novo, "id", 7L);
+            return novo;
+        });
+
+        ClienteResponseDTO resposta = service.criar(new ClienteRequestDTO("Ana", "ana@exemplo.com"));
+
+        assertThat(resposta.id()).isEqualTo(7L);
+        assertThat(resposta.saldo()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    @DisplayName("atualizar troca nome e e-mail, mas não mexe no saldo")
+    void atualizarNaoMexeNoSaldo() {
+        ClienteResponseDTO resposta = service.atualizar(1L, new ClienteRequestDTO("João Silva", "joao.silva@exemplo.com"));
+
+        assertThat(resposta.nome()).isEqualTo("João Silva");
+        assertThat(joao.getEmail()).isEqualTo("joao.silva@exemplo.com");
+        assertThat(joao.getSaldo()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    @DisplayName("atualizar cliente inexistente: 404")
+    void atualizarInexistente() {
+        when(repository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.atualizar(9L, new ClienteRequestDTO("X", "x@exemplo.com")))
+                .isInstanceOf(ClienteNaoEncontradoException.class);
     }
 }
