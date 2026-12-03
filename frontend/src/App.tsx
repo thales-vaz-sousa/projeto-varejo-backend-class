@@ -49,7 +49,7 @@ export default function App() {
             }}
             className="text-left"
           >
-            <h1 className="glow font-pixel text-2xl leading-relaxed md:text-3xl">
+            <h1 className="logo3d font-pixel text-3xl font-bold leading-relaxed md:text-4xl">
               <span className="text-magenta">GAME</span>STORE
             </h1>
           </button>

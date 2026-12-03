@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, brl, type Carrinho, type Compra } from '../api'
 import { ErroBox } from '../components/ErroBox'
+import { CapaSVG } from '../components/Capa'
 import { som } from '../sons'
 
 export function CarrinhosPage() {
@@ -203,7 +204,12 @@ function CarrinhoDetalhe({ id }: { id: number }) {
               <tbody>
                 {c.itens.map((i) => (
                   <tr key={i.produtoId} className="border-t border-dashed border-fosforo-dim/50">
-                    <td className="py-1.5">{i.produtoNome}</td>
+                    <td className="py-1.5">
+                      <span className="flex items-center gap-2">
+                        <CapaSVG nome={i.produtoNome} className="h-12 w-9 shrink-0 shadow-[3px_3px_0_#000]" />
+                        {i.produtoNome}
+                      </span>
+                    </td>
                     <td className="pl-3 text-right">{brl(i.precoUnitario)}</td>
                     <td className="pl-3 text-right text-ambar">x{i.quantidade}</td>
                     <td className="pl-3 text-right">{brl(i.subtotal)}</td>

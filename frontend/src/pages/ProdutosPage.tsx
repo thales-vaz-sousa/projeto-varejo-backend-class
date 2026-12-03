@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, brl } from '../api'
 import { ErroBox } from '../components/ErroBox'
 import { Badges } from '../components/Badges'
+import { Midia3D } from '../components/Capa'
 import { nomeFicticio } from '../nomes'
 import { som } from '../sons'
 
@@ -85,6 +86,11 @@ export function ProdutosPage() {
             </button>
           </div>
         </div>
+        {nome.trim() && (
+          <div className="py-3" title="Prévia da capa gerada a partir do título">
+            <Midia3D nome={nome} />
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-3">
           <div>
             <label className="label">Preço R$</label>
@@ -136,30 +142,41 @@ export function ProdutosPage() {
         {produtos.data?.length === 0 && (
           <p className="text-fosforo-dim">Prateleira vazia. Cadastre a primeira mídia ao lado.</p>
         )}
-        <ul className="divide-y-2 divide-dashed divide-fosforo-dim/50">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-y-6">
           {produtos.data?.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
-              <span className="font-pixel text-sm text-fosforo-dim">#{String(p.id).padStart(3, '0')}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xl">{p.nome}</p>
-                <Badges p={p} topVendas={maxVendas > 0 && p.unidadesVendidas === maxVendas} />
+            <li key={p.id} className="flex flex-col">
+              <div className="nicho">
+                <span className="absolute left-2 top-1 font-pixel text-xs text-fosforo-dim">
+                  #{String(p.id).padStart(3, '0')}
+                </span>
+                <button
+                  className="absolute right-1 top-1 z-10 px-1 text-fosforo-dim hover:text-magenta"
+                  title="Apagar"
+                  disabled={apagar.isPending}
+                  onClick={() => {
+                    if (confirm(`Apagar "${p.nome}"?`)) apagar.mutate(p.id)
+                  }}
+                >
+                  ✕
+                </button>
+                <Midia3D nome={p.nome} esgotado={p.estoque === 0} />
+                <div className="tabua" />
               </div>
-              <span className="text-right text-lg leading-tight">
-                <span className="text-ambar">x{p.estoque}</span>
-                <span className="text-fosforo-dim"> / mín {p.estoqueMinimo}</span>
-                <br />
-                <span className="text-fosforo-dim">{p.unidadesVendidas} vendido(s)</span>
-              </span>
-              <span className="glow w-28 text-right text-xl">{brl(p.preco)}</span>
-              <button
-                className="btn-ghost"
-                disabled={apagar.isPending}
-                onClick={() => {
-                  if (confirm(`Apagar "${p.nome}"?`)) apagar.mutate(p.id)
-                }}
-              >
-                ✕
-              </button>
+              <div className="flex flex-1 flex-col gap-1 px-2 pt-4">
+                <p className="text-lg leading-tight" title={p.nome}>
+                  {p.nome}
+                </p>
+                <Badges p={p} topVendas={maxVendas > 0 && p.unidadesVendidas === maxVendas} />
+                <div className="mt-auto flex items-end justify-between pt-1">
+                  <span className="text-base leading-tight">
+                    <span className="text-ambar">x{p.estoque}</span>
+                    <span className="text-fosforo-dim"> / mín {p.estoqueMinimo}</span>
+                    <br />
+                    <span className="text-fosforo-dim">{p.unidadesVendidas} vendido(s)</span>
+                  </span>
+                  <span className="glow text-xl">{brl(p.preco)}</span>
+                </div>
+              </div>
             </li>
           ))}
         </ul>
