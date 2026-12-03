@@ -7,6 +7,7 @@ import static api.support.Fabrica.produto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -25,6 +27,7 @@ import api.dto.CompraRequestDTO;
 import api.dto.CompraResponseDTO;
 import api.mapper.CarrinhoMapper;
 import api.mapper.CompraMapper;
+import api.messaging.CompraEvento;
 import api.model.Carrinho;
 import api.model.Cliente;
 import api.model.Compra;
@@ -41,6 +44,7 @@ class CompraServiceTest {
     private CarrinhoRepository carrinhoRepository;
     private CompraService service;
     private SimpleMeterRegistry metricas;
+    private ApplicationEventPublisher eventos;
 
     private Cliente joao;
     private Produto donkeyKong;
@@ -51,7 +55,8 @@ class CompraServiceTest {
         repository = mock(CompraRepository.class);
         carrinhoRepository = mock(CarrinhoRepository.class);
         metricas = new SimpleMeterRegistry();
-        service = new CompraService(repository, carrinhoRepository, new CompraMapper(new CarrinhoMapper()), metricas);
+        eventos = mock(ApplicationEventPublisher.class);
+        service = new CompraService(repository, carrinhoRepository, new CompraMapper(new CarrinhoMapper()), metricas, eventos);
 
         joao = cliente(1, "João", "200.00");
         donkeyKong = produto(1, "Fita Super Nintendo - Donkey Kong", "89.90", 3);
@@ -89,6 +94,8 @@ class CompraServiceTest {
             assertThat(carrinho.isFinalizado()).isTrue();
             verify(repository).save(any(Compra.class));
             assertThat(contagem("sucesso")).isEqualTo(1.0);
+            // C★: a compra gera exatamente um evento "finalizada" (o Publisher o leva ao RabbitMQ depois do commit).
+            verify(eventos).publishEvent(argThat((CompraEvento e) -> e.tipo().equals(CompraEvento.FINALIZADA)));
         }
 
         @Test
@@ -118,6 +125,7 @@ class CompraServiceTest {
             assertThat(carrinho.isFinalizado()).isFalse();
             verify(repository, never()).save(any());
             assertThat(contagem("r3_sem_saldo")).isEqualTo(1.0);
+            verify(eventos, never()).publishEvent(any(Object.class)); // compra barrada não gera evento
             assertThat(contagem("sucesso")).isZero();
         }
 
@@ -189,6 +197,7 @@ class CompraServiceTest {
             CompraResponseDTO resposta = service.estornar(10L);
 
             assertThat(resposta.estornada()).isTrue();
+            verify(eventos).publishEvent(argThat((CompraEvento e) -> e.tipo().equals(CompraEvento.ESTORNADA)));
             assertThat(joao.getSaldo()).isEqualByComparingTo("200.00");
             assertThat(donkeyKong.getEstoque()).isEqualTo(3);
         }

@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import api.dto.CompraRequestDTO;
 import api.dto.CompraResponseDTO;
 import api.mapper.CompraMapper;
+import api.messaging.CompraEvento;
 import api.model.Carrinho;
 import api.model.Cliente;
 import api.model.Compra;
@@ -46,13 +48,16 @@ public class CompraService {
     // C2: métrica de negócio. gamestore_compras_total{resultado="sucesso|r1_sem_estoque|r3_sem_saldo"}
     // responde "quantas compras a loja está fechando e quantas as regras estão barrando?".
     private final MeterRegistry metricas;
+    // C★: avisa "a compra mudou". O CompraEventoPublisher só manda ao RabbitMQ depois do commit.
+    private final ApplicationEventPublisher eventos;
 
     public CompraService(CompraRepository repository, CarrinhoRepository carrinhoRepository,
-                         CompraMapper mapper, MeterRegistry metricas) {
+                         CompraMapper mapper, MeterRegistry metricas, ApplicationEventPublisher eventos) {
         this.repository = repository;
         this.carrinhoRepository = carrinhoRepository;
         this.mapper = mapper;
         this.metricas = metricas;
+        this.eventos = eventos;
     }
 
     private void contar(String resultado) {
@@ -106,6 +111,7 @@ public class CompraService {
         // A data da compra quem decide é a API.
         Compra salva = repository.save(new Compra(carrinho, cliente, total, LocalDate.now()));
         contar("sucesso");
+        eventos.publishEvent(new CompraEvento(CompraEvento.FINALIZADA, salva));
         // Log estruturado: além da frase, os campos vão separados para o JSON (logs/gamestore.json),
         // e dá para filtrar "todas as compras do cliente 3" sem ler texto.
         log.atInfo()
@@ -145,6 +151,7 @@ public class CompraService {
         }
         compra.getCliente().adicionarSaldo(compra.getValorTotal());
         compra.estornar();
+        eventos.publishEvent(new CompraEvento(CompraEvento.ESTORNADA, compra));
         log.atInfo()
                 .addKeyValue("evento", "compra.estornada")
                 .addKeyValue("compraId", id)
