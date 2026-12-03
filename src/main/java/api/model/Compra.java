@@ -44,6 +44,10 @@ public class Compra {
     @Column(name = "data_compra", nullable = false)
     private LocalDate dataCompra;
 
+    // Se a compra foi cancelada (DELETE /compra/{id}): saldo devolvido e estoque reposto.
+    @Column(nullable = false)
+    private boolean estornada = false;
+
     protected Compra() {
     }
 
@@ -72,5 +76,14 @@ public class Compra {
 
     public LocalDate getDataCompra() {
         return dataCompra;
+    }
+
+    public boolean isEstornada() {
+        return estornada;
+    }
+
+    // DELETE /compra/{id}: a compra é cancelada, mas continua no histórico.
+    public void estornar() {
+        this.estornada = true;
     }
 }

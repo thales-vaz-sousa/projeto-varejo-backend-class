@@ -13,12 +13,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import api.dto.ErroDTO;
 import api.dto.ProdutoRequestDTO;
@@ -28,7 +23,7 @@ import api.service.ProdutoService;
 // CAMADA: Controller
 // RESPONSABILIDADE: receber as requisições de produtos, validar o DTO de
 //                   entrada e devolver o status certo. Não tem regra de negócio.
-// ROTAS ATENDIDAS: POST /produto, GET /produtos, GET /produto/{id}, DELETE /produto/{id}.
+// ROTAS ATENDIDAS: POST /produto, GET /produtos, GET /produto/{id}, PUT /produto/{id}, DELETE /produto/{id}.
 // SITUAÇÃO: implementada.
 @Tag(name = "Produtos", description = "Cadastro e consulta das mídias físicas de jogos")
 @RestController
@@ -63,6 +58,18 @@ public class ProdutoController {
     @GetMapping("/produto/{id}")
     public ProdutoResponseDTO buscarPorId(@Parameter(description = "Id do produto", example = "1") @PathVariable Long id) {
         return service.buscarPorId(id);
+    }
+
+    @Operation(summary = "Atualiza um produto", description = "Troca nome, preço e estoque. Mesma R2 do cadastro.")
+    @ApiResponse(responseCode = "200", description = "Produto atualizado")
+    @ApiResponse(responseCode = "400", description = "Corpo inválido (R2): a lista \"campos\" diz o que corrigir",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe produto com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @PutMapping("/produto/{id}")
+    public ProdutoResponseDTO atualizar(@Parameter(description = "Id do produto", example = "1") @PathVariable Long id,
+                                        @Valid @RequestBody ProdutoRequestDTO dto) {
+        return service.atualizar(id, dto);
     }
 
     @Operation(summary = "Deleta um produto pelo id")

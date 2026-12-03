@@ -110,4 +110,14 @@ public class Carrinho {
     public void finalizar() {
         this.finalizado = true;
     }
+
+    // Procura a linha de um produto no carrinho (vazio se o produto não está nele).
+    public java.util.Optional<ItemCarrinho> itemDoProduto(Long produtoId) {
+        return itens.stream().filter(item -> item.getProduto().getId().equals(produtoId)).findFirst();
+    }
+
+    // Tira um produto do carrinho. O orphanRemoval do @OneToMany apaga a linha no banco.
+    public boolean removerItem(Long produtoId) {
+        return itens.removeIf(item -> item.getProduto().getId().equals(produtoId));
+    }
 }

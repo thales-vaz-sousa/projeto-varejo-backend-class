@@ -3,6 +3,7 @@ package api.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +20,13 @@ import api.repository.CarrinhoRepository;
 import api.repository.CompraRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: finalizar a compra de um carrinho: conferir as regras,
-//                   descontar o saldo do cliente e baixar o estoque.
+// RESPONSABILIDADE: finalizar a compra de um carrinho (conferir as regras,
+//                   descontar o saldo do cliente e baixar o estoque), consultar
+//                   as compras e estorná-las.
 // REGRAS: R1 (todo produto precisa ter estoque > 0 e suficiente) e
 //         R3 (o cliente só compra com saldo >= total).
-// ROTAS ATENDIDAS: POST /compra.
+// ROTAS ATENDIDAS: POST /compra, GET /compras, GET /compra/{id}, DELETE /compra/{id} (estorno).
+// Uma compra não se edita (PUT): o que foi pago não muda. Para corrigir, estorna e compra de novo.
 // SITUAÇÃO: implementada.
 @Service
 public class CompraService {
@@ -84,5 +87,38 @@ public class CompraService {
         // A data da compra quem decide é a API.
         Compra salva = repository.save(new Compra(carrinho, cliente, total, LocalDate.now()));
         return mapper.toResponse(salva);
+    }
+
+    // GET /compras: todas as compras, inclusive as estornadas.
+    @Transactional(readOnly = true)
+    public List<CompraResponseDTO> listarTodas() {
+        return repository.findAll().stream().map(mapper::toResponse).toList();
+    }
+
+    // GET /compra/{id}: uma compra, ou 404.
+    @Transactional(readOnly = true)
+    public CompraResponseDTO buscarPorId(Long id) {
+        return mapper.toResponse(buscarEntidade(id));
+    }
+
+    // DELETE /compra/{id}: estorna a compra. O saldo volta para o cliente e as
+    // unidades voltam para o estoque. A compra continua no histórico, marcada.
+    @Transactional
+    public CompraResponseDTO estornar(Long id) {
+        Compra compra = buscarEntidade(id);
+        if (compra.isEstornada()) {
+            throw new RegraDeNegocioException("A compra " + id + " já foi estornada");
+        }
+        for (ItemCarrinho item : compra.getCarrinho().getItens()) {
+            item.getProduto().reporEstoque(item.getQuantidade());
+        }
+        compra.getCliente().adicionarSaldo(compra.getValorTotal());
+        compra.estornar();
+        return mapper.toResponse(compra);
+    }
+
+    // Busca a entidade ou lança a exceção que vira 404.
+    private Compra buscarEntidade(Long id) {
+        return repository.findById(id).orElseThrow(() -> new CompraNaoEncontradaException(id));
     }
 }

@@ -9,24 +9,24 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import api.dto.CarrinhoRequestDTO;
 import api.dto.CarrinhoResponseDTO;
 import api.dto.ErroDTO;
 import api.dto.ItemCarrinhoRequestDTO;
+import api.dto.QuantidadeItemRequestDTO;
 import api.service.CarrinhoService;
 
 // CAMADA: Controller
 // RESPONSABILIDADE: receber as requisições de carrinho. A regra R1 não está
 //                   aqui: fica no CarrinhoService.
-// ROTAS ATENDIDAS: POST /carrinho, POST /carrinho/{idCarrinho}/itens, GET /carrinho/{idCarrinho}.
+// ROTAS ATENDIDAS: POST /carrinho, GET /carrinhos, GET /carrinho/{idCarrinho}, DELETE /carrinho/{idCarrinho},
+//                 POST /carrinho/{idCarrinho}/itens, PUT e DELETE /carrinho/{idCarrinho}/itens/{produtoId}.
 // SITUAÇÃO: implementada.
 @Tag(name = "Carrinhos", description = "Montagem e consulta do carrinho de compras")
 @RestController
@@ -71,5 +71,52 @@ public class CarrinhoController {
     public CarrinhoResponseDTO buscarPorId(
             @Parameter(description = "Id do carrinho", example = "1") @PathVariable Long idCarrinho) {
         return service.buscarPorId(idCarrinho);
+    }
+
+    @Operation(summary = "Lista os carrinhos", description = "Abertos e finalizados. Sem carrinhos, a lista vem vazia.")
+    @ApiResponse(responseCode = "200", description = "Lista de carrinhos (pode vir vazia)")
+    @GetMapping("/carrinhos")
+    public List<CarrinhoResponseDTO> listar() {
+        return service.listarTodos();
+    }
+
+    @Operation(summary = "Troca a quantidade de um item do carrinho", description = "R1: a quantidade nova precisa caber no estoque.")
+    @ApiResponse(responseCode = "200", description = "Quantidade trocada: o corpo traz o carrinho atualizado")
+    @ApiResponse(responseCode = "400", description = "Corpo inválido, carrinho já finalizado ou regra R1 violada",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "O carrinho não existe ou o produto não está nele",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @PutMapping("/carrinho/{idCarrinho}/itens/{produtoId}")
+    public CarrinhoResponseDTO atualizarItem(
+            @Parameter(description = "Id do carrinho", example = "1") @PathVariable Long idCarrinho,
+            @Parameter(description = "Id do produto", example = "1") @PathVariable Long produtoId,
+            @Valid @RequestBody QuantidadeItemRequestDTO dto) {
+        return service.atualizarItem(idCarrinho, produtoId, dto);
+    }
+
+    @Operation(summary = "Tira um produto do carrinho")
+    @ApiResponse(responseCode = "200", description = "Produto retirado: o corpo traz o carrinho atualizado")
+    @ApiResponse(responseCode = "400", description = "Carrinho já finalizado",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "O carrinho não existe ou o produto não está nele",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @DeleteMapping("/carrinho/{idCarrinho}/itens/{produtoId}")
+    public CarrinhoResponseDTO removerItem(
+            @Parameter(description = "Id do carrinho", example = "1") @PathVariable Long idCarrinho,
+            @Parameter(description = "Id do produto", example = "1") @PathVariable Long produtoId) {
+        return service.removerItem(idCarrinho, produtoId);
+    }
+
+    @Operation(summary = "Apaga um carrinho aberto", description = "Carrinho finalizado virou compra e não pode ser apagado.")
+    @ApiResponse(responseCode = "204", description = "Carrinho apagado")
+    @ApiResponse(responseCode = "400", description = "Carrinho já finalizado",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe carrinho com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @DeleteMapping("/carrinho/{idCarrinho}")
+    public ResponseEntity<Void> deletar(
+            @Parameter(description = "Id do carrinho", example = "1") @PathVariable Long idCarrinho) {
+        service.deletar(idCarrinho);
+        return ResponseEntity.noContent().build();
     }
 }

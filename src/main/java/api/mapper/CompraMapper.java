@@ -25,9 +25,11 @@ public class CompraMapper {
     public CompraResponseDTO toResponse(Compra compra) {
         return new CompraResponseDTO(
                 compra.getId(),
+                compra.getCliente().getId(),
                 compra.getCliente().getNome(),
                 carrinhoMapper.toItensResponse(compra.getCarrinho()),
                 compra.getValorTotal(),
-                compra.getDataCompra());
+                compra.getDataCompra(),
+                compra.isEstornada());
     }
 }

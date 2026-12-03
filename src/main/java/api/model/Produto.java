@@ -71,4 +71,16 @@ public class Produto {
     public void baixarEstoque(int quantidade) {
         this.estoque -= quantidade;
     }
+
+    // PUT /produto/{id}: troca os dados cadastrais. Quem chama já validou o DTO (R2).
+    public void atualizar(String nome, BigDecimal preco, int estoque) {
+        this.nome = nome;
+        this.preco = preco;
+        this.estoque = estoque;
+    }
+
+    // Estorno de compra: as unidades voltam para a prateleira.
+    public void reporEstoque(int quantidade) {
+        this.estoque += quantidade;
+    }
 }

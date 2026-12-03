@@ -11,4 +11,7 @@ import api.model.Carrinho;
 // RESPONSABILIDADE: ler e gravar registros de Carrinho no banco.
 // SITUAÇÃO: implementada. save, findById, findAll e delete vêm do JpaRepository.
 public interface CarrinhoRepository extends JpaRepository<Carrinho, Long> {
+
+    // DELETE /cliente/{id}: o cliente tem algum carrinho? (SELECT ... WHERE cliente_id = ? LIMIT 1)
+    boolean existsByClienteId(Long clienteId);
 }

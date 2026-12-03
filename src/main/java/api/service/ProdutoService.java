@@ -14,12 +14,13 @@ import api.model.Produto;
 import api.repository.ProdutoRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: cadastrar, listar, buscar e apagar produtos. Recebe DTO,
+// RESPONSABILIDADE: cadastrar, listar, buscar, atualizar e apagar produtos. Recebe DTO,
 //                   usa o mapper e devolve DTO: a entidade não sobe para o Controller.
 // REGRAS: R2 (cadastro de mídia sem campos em branco). A validação de formato
 //         está no ProdutoRequestDTO; o Service confere de novo porque a regra
 //         não pode depender só de quem chama.
-// ROTAS ATENDIDAS: POST /produto, GET /produtos, GET /produto/{id}, DELETE /produto/{id}.
+// ROTAS ATENDIDAS: POST /produto, GET /produtos, GET /produto/{id}, PUT /produto/{id},
+//                 DELETE /produto/{id}.
 // SITUAÇÃO: implementada.
 @Service
 public class ProdutoService {
@@ -49,6 +50,15 @@ public class ProdutoService {
     // GET /produto/{id}: devolve um produto ou lança a exceção que vira 404.
     public ProdutoResponseDTO buscarPorId(Long id) {
         Produto produto = repository.findById(id).orElseThrow(() -> new ProdutoNaoEncontradoException(id));
+        return mapper.toResponse(produto);
+    }
+
+    // PUT /produto/{id}: troca nome, preço e estoque; 404 se não existir. Mesma R2 do cadastro.
+    @Transactional
+    public ProdutoResponseDTO atualizar(Long id, ProdutoRequestDTO dto) {
+        Produto produto = repository.findById(id).orElseThrow(() -> new ProdutoNaoEncontradoException(id));
+        produto.atualizar(dto.nome(), dto.preco(), dto.estoque());
+        // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
         return mapper.toResponse(produto);
     }
 

@@ -13,12 +13,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import api.dto.ClienteRequestDTO;
 import api.dto.ClienteResponseDTO;
@@ -28,7 +23,8 @@ import api.service.ClienteService;
 
 // CAMADA: Controller
 // RESPONSABILIDADE: receber as requisições de clientes e de saldo.
-// ROTAS ATENDIDAS: POST /cliente, GET /clientes, GET /cliente/{id}, PUT /saldo-cliente.
+// ROTAS ATENDIDAS: POST /cliente, GET /clientes, GET /cliente/{id}, PUT /cliente/{id},
+//                 DELETE /cliente/{id}, PUT /saldo-cliente.
 // SITUAÇÃO: implementada.
 @Tag(name = "Clientes", description = "Cadastro de clientes e saldo")
 @RestController
@@ -63,6 +59,30 @@ public class ClienteController {
     @GetMapping("/cliente/{id}")
     public ClienteResponseDTO buscarPorId(@Parameter(description = "Id do cliente", example = "1") @PathVariable Long id) {
         return service.buscarPorId(id);
+    }
+
+    @Operation(summary = "Atualiza nome e e-mail de um cliente", description = "O saldo não muda por aqui: use PUT /saldo-cliente.")
+    @ApiResponse(responseCode = "200", description = "Cliente atualizado")
+    @ApiResponse(responseCode = "400", description = "Corpo inválido: a lista \"campos\" diz o que corrigir",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe cliente com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @PutMapping("/cliente/{id}")
+    public ClienteResponseDTO atualizar(@Parameter(description = "Id do cliente", example = "1") @PathVariable Long id,
+                                        @Valid @RequestBody ClienteRequestDTO dto) {
+        return service.atualizar(id, dto);
+    }
+
+    @Operation(summary = "Apaga um cliente", description = "Só apaga cliente sem carrinhos nem compras, para não perder o histórico.")
+    @ApiResponse(responseCode = "204", description = "Cliente apagado")
+    @ApiResponse(responseCode = "400", description = "O cliente tem carrinhos ou compras",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Não existe cliente com esse id",
+            content = @Content(schema = @Schema(implementation = ErroDTO.class)))
+    @DeleteMapping("/cliente/{id}")
+    public ResponseEntity<Void> deletar(@Parameter(description = "Id do cliente", example = "1") @PathVariable Long id) {
+        service.deletar(id);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Carrega saldo de um cliente", description = "O valor é somado ao saldo atual.")

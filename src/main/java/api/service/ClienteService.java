@@ -11,21 +11,25 @@ import api.dto.ClienteResponseDTO;
 import api.dto.SaldoClienteRequestDTO;
 import api.mapper.ClienteMapper;
 import api.model.Cliente;
+import api.repository.CarrinhoRepository;
 import api.repository.ClienteRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: cadastrar, listar e buscar clientes, e carregar saldo.
+// RESPONSABILIDADE: cadastrar, listar, buscar, atualizar e apagar clientes, e carregar saldo.
 // REGRAS: nenhuma específica de cliente. A regra do saldo (R3) mora no CompraService.
-// ROTAS ATENDIDAS: POST /cliente, GET /clientes, GET /cliente/{id}, PUT /saldo-cliente.
+// ROTAS ATENDIDAS: POST /cliente, GET /clientes, GET /cliente/{id}, PUT /cliente/{id},
+//                 DELETE /cliente/{id}, PUT /saldo-cliente.
 // SITUAÇÃO: implementada.
 @Service
 public class ClienteService {
 
     private final ClienteRepository repository;
+    private final CarrinhoRepository carrinhoRepository;
     private final ClienteMapper mapper;
 
-    public ClienteService(ClienteRepository repository, ClienteMapper mapper) {
+    public ClienteService(ClienteRepository repository, CarrinhoRepository carrinhoRepository, ClienteMapper mapper) {
         this.repository = repository;
+        this.carrinhoRepository = carrinhoRepository;
         this.mapper = mapper;
     }
 
@@ -41,8 +45,27 @@ public class ClienteService {
 
     // GET /cliente/{id}: devolve um cliente ou lança a exceção que vira 404.
     public ClienteResponseDTO buscarPorId(Long id) {
-        Cliente cliente = repository.findById(id).orElseThrow(() -> new ClienteNaoEncontradoException(id));
+        return mapper.toResponse(buscarEntidade(id));
+    }
+
+    // PUT /cliente/{id}: troca nome e e-mail; 404 se não existir. O saldo não muda por aqui.
+    @Transactional
+    public ClienteResponseDTO atualizar(Long id, ClienteRequestDTO dto) {
+        Cliente cliente = buscarEntidade(id);
+        cliente.atualizar(dto.nome(), dto.email());
         return mapper.toResponse(cliente);
+    }
+
+    // DELETE /cliente/{id}: apaga o cliente; 404 se não existir.
+    // Cliente com carrinho (aberto ou já comprado) não pode sumir: perderíamos o histórico de compras.
+    @Transactional
+    public void deletar(Long id) {
+        Cliente cliente = buscarEntidade(id);
+        if (carrinhoRepository.existsByClienteId(id)) {
+            throw new RegraDeNegocioException("O cliente " + cliente.getNome()
+                    + " tem carrinhos ou compras e não pode ser apagado");
+        }
+        repository.delete(cliente);
     }
 
     // PUT /saldo-cliente: soma o valor ao saldo do cliente.
@@ -53,5 +76,10 @@ public class ClienteService {
         cliente.adicionarSaldo(dto.valor());
         // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
         return mapper.toResponse(cliente);
+    }
+
+    // Busca a entidade ou lança a exceção que vira 404.
+    private Cliente buscarEntidade(Long id) {
+        return repository.findById(id).orElseThrow(() -> new ClienteNaoEncontradoException(id));
     }
 }
