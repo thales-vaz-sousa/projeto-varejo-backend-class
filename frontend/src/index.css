@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+/* Paleta CRT da Locadora Retrô: preto, verde-fósforo e magenta. */
+@theme {
+  --color-crt-bg: #050805;
+  --color-crt-panel: #0b120b;
+  --color-fosforo: #39ff14;
+  --color-fosforo-dim: #1f8a0e;
+  --color-magenta: #ff2bd6;
+  --color-ambar: #ffb000;
+  --font-pixel: "Pixelify Sans", ui-monospace, monospace;
+  --font-crt: "VT323", ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--color-crt-bg);
+  color: var(--color-fosforo);
+  font-family: var(--font-crt);
+  font-size: 20px;
+}
+
+/* Scanlines leves + vinheta, por cima de tudo, sem bloquear cliques. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+/* A fonte pixel fica apertada em tamanhos pequenos; um respiro entre letras ajuda a leitura. */
+.font-pixel,
+.titulo,
+.btn,
+.btn-ghost,
+.badge {
+  letter-spacing: 0.08em;
+  word-spacing: 0.25em;
+}
+
+.glow {
+  text-shadow: 0 0 4px currentColor, 0 0 12px currentColor;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+.blink { animation: blink 1s steps(1) infinite; }
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  92% { opacity: 0.92; }
+  94% { opacity: 1; }
+  96% { opacity: 0.85; }
+}
+.flicker { animation: flicker 4s infinite; }
+
+@keyframes rainbow {
+  to { filter: hue-rotate(360deg); }
+}
+.turbo { animation: rainbow 2s linear infinite; }
+
+@layer components {
+  .input {
+    @apply w-full border-2 border-fosforo-dim bg-black px-3 py-1.5 text-xl text-fosforo placeholder-fosforo-dim outline-none focus:border-magenta;
+    font-family: var(--font-crt);
+  }
+  .btn {
+    @apply border-2 border-magenta bg-magenta/10 px-3 py-2 text-sm uppercase text-magenta hover:bg-magenta hover:text-black disabled:cursor-not-allowed disabled:opacity-40;
+    font-family: var(--font-pixel);
+    box-shadow: 3px 3px 0 0 var(--color-magenta);
+  }
+  .btn:active:not(:disabled) {
+    transform: translate(3px, 3px);
+    box-shadow: none;
+  }
+  .btn-ghost {
+    @apply border-2 border-fosforo-dim px-2 py-1 text-sm uppercase text-fosforo hover:bg-fosforo hover:text-black disabled:opacity-40;
+    font-family: var(--font-pixel);
+  }
+  .card {
+    @apply border-2 border-fosforo-dim bg-crt-panel p-5;
+    box-shadow: 0 0 18px rgba(57, 255, 20, 0.08) inset;
+  }
+  .titulo {
+    @apply mb-4 text-xs uppercase text-magenta;
+    font-family: var(--font-pixel);
+  }
+  .label {
+    @apply mb-1 block text-base uppercase text-fosforo-dim;
+  }
+  .badge {
+    @apply inline-block border px-1.5 py-0.5 text-xs uppercase leading-none;
+    font-family: var(--font-pixel);
+  }
+}
