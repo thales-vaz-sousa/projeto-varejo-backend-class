@@ -12,14 +12,21 @@
 
 ## Rotas
 
-Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as rotas abaixo estão implementadas.
+Todas as rotas abaixo estão implementadas. As quatro listagens (`GET /produtos`, `/clientes`, `/carrinhos`, `/compras`) são **paginadas**: aceitam `page` (começa em 0), `size` (padrão 10, máximo 100) e `sort` (ex.: `sort=preco,desc`), mais os filtros opcionais da tabela de cada recurso. A resposta é uma página:
+
+```json
+{ "content": [ ... ], "page": { "size": 10, "number": 0, "totalElements": 42, "totalPages": 5 } }
+```
+
+Parâmetro com tipo errado (`precoMin=abc`) ou `sort` por campo que não existe devolve `400`. Também existe a rota de saúde `GET /actuator/health` e as métricas em `GET /actuator/prometheus`.
 
 ### Produtos
 
 | Verbo | Caminho | O que faz | Regra | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|---|
 | `POST` | `/produto` | Cadastra uma mídia física | R2 | `ProdutoRequestDTO` | `ProdutoResponseDTO` | `201` | `400` | sim |
-| `GET` | `/produtos` | Lista os produtos (lista vazia se não houver nenhum) | Nenhuma | Nenhuma | lista de `ProdutoResponseDTO` | `200` | Nenhum | sim |
+| `GET` | `/produtos` | Lista os produtos, paginado. Filtros: `nome`, `precoMin`, `precoMax`, `emEstoque`, `precisaReposicao`. Ranking de mais vendidos: `sort=unidadesVendidas,desc` | Nenhuma | Nenhuma | página de `ProdutoResponseDTO` | `200` | `400` | sim |
+| `PUT` | `/produto/{id}` | Troca nome, preço, estoque e estoque mínimo | R2 | `ProdutoRequestDTO` | `ProdutoResponseDTO` | `200` | `400`, `404` | sim |
 | `GET` | `/produto/{id}` | Busca um produto pelo id | Nenhuma | Nenhuma | `ProdutoResponseDTO` | `200` | `404` | sim |
 | `DELETE` | `/produto/{id}` | Apaga um produto. Não apaga se ele já está em algum carrinho | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `200` | `400`, `404` | sim |
 
@@ -28,7 +35,9 @@ Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as
 | Verbo | Caminho | O que faz | Regra | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|---|
 | `POST` | `/cliente` | Cadastra um cliente. O saldo nasce zerado | Nenhuma | `ClienteRequestDTO` | `ClienteResponseDTO` | `201` | `400` | sim |
-| `GET` | `/clientes` | Lista os clientes (lista vazia se não houver nenhum) | Nenhuma | Nenhuma | lista de `ClienteResponseDTO` | `200` | Nenhum | sim |
+| `GET` | `/clientes` | Lista os clientes, paginado. Filtros: `nome`, `email` (parte do texto) | Nenhuma | Nenhuma | página de `ClienteResponseDTO` | `200` | `400` | sim |
+| `PUT` | `/cliente/{id}` | Troca nome e e-mail (o saldo não muda por aqui) | Nenhuma | `ClienteRequestDTO` | `ClienteResponseDTO` | `200` | `400`, `404` | sim |
+| `DELETE` | `/cliente/{id}` | Apaga um cliente. Não apaga se ele tem carrinhos ou compras | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `204` | `400`, `404` | sim |
 | `GET` | `/cliente/{id}` | Busca um cliente pelo id | Nenhuma | Nenhuma | `ClienteResponseDTO` | `200` | `404` | sim |
 | `PUT` | `/saldo-cliente` | Carrega saldo: o valor é **somado** ao saldo atual | Nenhuma | `SaldoClienteRequestDTO` | `ClienteResponseDTO` | `200` | `400`, `404` | sim |
 
@@ -39,12 +48,19 @@ Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as
 | `POST` | `/carrinho` | Abre um carrinho vazio para um cliente | Nenhuma | `CarrinhoRequestDTO` | `CarrinhoResponseDTO` | `201` | `400`, `404` | sim |
 | `POST` | `/carrinho/{idCarrinho}/itens` | Coloca um produto no carrinho. Repetir o produto soma a quantidade | R1 | `ItemCarrinhoRequestDTO` | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
 | `GET` | `/carrinho/{idCarrinho}` | Lista o carrinho, com itens e total | Nenhuma | Nenhuma | `CarrinhoResponseDTO` | `200` | `404` | sim |
+| `GET` | `/carrinhos` | Lista os carrinhos, paginado. Filtros: `clienteId`, `finalizado` | Nenhuma | Nenhuma | página de `CarrinhoResponseDTO` | `200` | `400` | sim |
+| `PUT` | `/carrinho/{idCarrinho}/itens/{produtoId}` | Troca a quantidade de um item | R1 | `QuantidadeItemRequestDTO` | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
+| `DELETE` | `/carrinho/{idCarrinho}/itens/{produtoId}` | Tira um produto do carrinho | Nenhuma | Nenhuma | `CarrinhoResponseDTO` | `200` | `400`, `404` | sim |
+| `DELETE` | `/carrinho/{idCarrinho}` | Apaga um carrinho aberto (finalizado não pode) | Nenhuma | Nenhuma | Nenhuma (corpo vazio) | `204` | `400`, `404` | sim |
 
 ### Compras
 
 | Verbo | Caminho | O que faz | Regra | Entrada | Saída | Sucesso | Erros | Funciona |
 |---|---|---|---|---|---|---|---|---|
-| `POST` | `/compra` | Finaliza a compra de um carrinho: desconta o saldo do cliente, baixa o estoque e fecha o carrinho | R1 e R3 | `CompraRequestDTO` | `CompraResponseDTO` | `200` | `400`, `404` | sim |
+| `POST` | `/compra` | Finaliza a compra de um carrinho: desconta o saldo do cliente, baixa o estoque, fecha o carrinho e publica o evento `compra.finalizada` no RabbitMQ | R1 e R3 | `CompraRequestDTO` | `CompraResponseDTO` | `200` | `400`, `404` | sim |
+| `GET` | `/compras` | Lista as compras (inclusive estornadas), paginado, mais recentes primeiro. Filtros: `clienteId`, `dataInicio`, `dataFim` (`yyyy-MM-dd`), `estornada` | Nenhuma | Nenhuma | página de `CompraResponseDTO` | `200` | `400` | sim |
+| `GET` | `/compra/{id}` | Busca uma compra pelo id | Nenhuma | Nenhuma | `CompraResponseDTO` | `200` | `404` | sim |
+| `DELETE` | `/compra/{id}` | Estorna a compra: devolve o valor ao saldo e as unidades ao estoque, e publica `compra.estornada`. A compra fica no histórico com `estornada = true` | Nenhuma | Nenhuma | `CompraResponseDTO` | `200` | `400`, `404` | sim |
 
 ## Regras de negócio nas rotas
 
@@ -58,8 +74,8 @@ Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as
 
 | DTO | Direção | Campos | Validações |
 |---|---|---|---|
-| `ProdutoRequestDTO` | entrada | `nome`, `preco`, `estoque` | `nome` obrigatório, até 255 caracteres. `preco` obrigatório, maior que zero, até 2 casas decimais. `estoque` obrigatório, zero ou mais (R2) |
-| `ProdutoResponseDTO` | saída | `id`, `nome`, `preco`, `estoque` | Nenhuma |
+| `ProdutoRequestDTO` | entrada | `nome`, `preco`, `estoque`, `estoqueMinimo` | `nome` obrigatório, até 255 caracteres. `preco` obrigatório, maior que zero, até 2 casas decimais. `estoque` obrigatório, zero ou mais (R2). `estoqueMinimo` opcional, zero ou mais (padrão 2) |
+| `ProdutoResponseDTO` | saída | `id`, `nome`, `preco`, `estoque`, `estoqueMinimo`, `unidadesVendidas`, `precisaReposicao` | Nenhuma. `unidadesVendidas` e `precisaReposicao` são mantidos em segundo plano pelo consumer do RabbitMQ |
 | `ClienteRequestDTO` | entrada | `nome`, `email` | os dois obrigatórios, até 255 caracteres; `email` em formato válido |
 | `ClienteResponseDTO` | saída | `id`, `nome`, `email`, `saldo` | Nenhuma |
 | `SaldoClienteRequestDTO` | entrada | `clienteId`, `valor` | os dois obrigatórios; `valor` maior que zero, até 2 casas decimais |
@@ -68,7 +84,9 @@ Coluna **Funciona**: `sim` para as rotas que já respondem nesta etapa. Todas as
 | `ItemCarrinhoRequestDTO` | entrada | `produtoId`, `quantidade` | os dois obrigatórios; `quantidade` maior que zero |
 | `ItemCarrinhoResponseDTO` | saída | `produtoId`, `produtoNome`, `precoUnitario`, `quantidade`, `subtotal` | Nenhuma. `subtotal` = `precoUnitario` x `quantidade` |
 | `CompraRequestDTO` | entrada | `carrinhoId` | obrigatório |
-| `CompraResponseDTO` | saída | `id`, `clienteNome`, `itens`, `valorTotal`, `dataCompra` | Nenhuma. `itens` é lista de `ItemCarrinhoResponseDTO` |
+| `QuantidadeItemRequestDTO` | entrada | `quantidade` | obrigatório, maior que zero |
+| `CompraResponseDTO` | saída | `id`, `clienteId`, `clienteNome`, `itens`, `valorTotal`, `dataCompra`, `estornada` | Nenhuma. `itens` é lista de `ItemCarrinhoResponseDTO` |
+| `CompraEventoDTO` | evento (fila `gamestore.compras`) | `tipo` (`FINALIZADA` ou `ESTORNADA`), `compraId`, `clienteId`, `valorTotal`, `itens` (`produtoId`, `quantidade`), `ocorridoEm` | Não é de rota: é a mensagem que o RabbitMQ leva da compra ao consumer |
 | `ErroDTO` | saída | `status`, `erro`, `mensagem`, `caminho`, `timestamp`, `campos` | Nenhuma. `campos` é lista de `CampoErroDTO` |
 | `CampoErroDTO` | saída | `campo`, `mensagem` | Nenhuma |
 

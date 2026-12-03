@@ -23,6 +23,9 @@ Uma mídia física de jogo à venda, com preço e estoque.
 | `nome` | `String` | `nome` | sim | Até 255 caracteres. Não pode ficar em branco (R2) |
 | `preco` | `BigDecimal` | `preco` | sim | Maior que zero, até 2 casas decimais (R2) |
 | `estoque` | `Integer` | `estoque` | sim | Zero ou mais (R2). Diminui na compra (R1) |
+| `estoqueMinimo` | `Integer` | `estoque_minimo` | sim | Padrão 2. Estoque igual ou abaixo dele liga `precisaReposicao` |
+| `unidadesVendidas` | `Integer` | `unidades_vendidas` | sim | Ranking de mais vendidos. Atualizado em segundo plano pelo consumer do RabbitMQ; o cliente não envia |
+| `precisaReposicao` | `Boolean` | `precisa_reposicao` | sim | Verdadeiro quando `estoque <= estoqueMinimo`. Filtro `GET /produtos?precisaReposicao=true` |
 
 ### Carrinho
 
@@ -48,6 +51,20 @@ Um produto dentro de um carrinho, com a quantidade pedida.
 
 O preço unitário e o subtotal que aparecem na resposta da API vêm do `Produto` (`preco` x `quantidade`); o total do carrinho é a soma dos subtotais.
 
+### Compra
+
+O registro de um carrinho pago. Existe desde a `V5`.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+|---|---|---|---|---|
+| `id` | `Long` | `id` | sim | Gerado pelo banco |
+| `carrinho` | `Carrinho` | `carrinho_id` | sim | Único: um carrinho só é pago uma vez |
+| `cliente` | `Cliente` | `cliente_id` | sim | Quem comprou |
+| `valorTotal` | `BigDecimal` | `valor_total` | sim | Total debitado do saldo |
+| `dataCompra` | `LocalDate` | `data_compra` | sim | Dia da compra |
+| `estornada` | `Boolean` | `estornada` | sim | `DELETE /compra/{id}` marca; a compra não é apagada |
+| `vendaProcessada`, `estornoProcessado` | `Boolean` | `venda_processada`, `estorno_processado` | sim | Idempotência do consumer: o mesmo evento não conta duas vezes |
+
 ## Relacionamentos
 
 | De | Para | Tipo | No banco | No código |
@@ -55,6 +72,10 @@ O preço unitário e o subtotal que aparecem na resposta da API vêm do `Produto
 | Carrinho | Cliente | muitos para um | `carrinhos.cliente_id` referencia `clientes(id)` | `@ManyToOne` em `Carrinho` |
 | ItemCarrinho | Carrinho | muitos para um | `itens_carrinho.carrinho_id` referencia `carrinhos(id)` | `@ManyToOne` em `ItemCarrinho` |
 | ItemCarrinho | Produto | muitos para um | `itens_carrinho.produto_id` referencia `produtos(id)` | `@ManyToOne` em `ItemCarrinho` |
+| Compra | Carrinho | um para um | `compras.carrinho_id` único, referencia `carrinhos(id)` | `@OneToOne` em `Compra` |
+| Compra | Cliente | muitos para um | `compras.cliente_id` referencia `clientes(id)` | `@ManyToOne` em `Compra` |
+
+`POST /compra` finaliza o carrinho (`finalizado = true`) e grava uma `Compra`. O estorno não apaga a compra: marca `estornada = true`.
 
 Entre Carrinho e Produto a relação é muitos para muitos: um carrinho tem vários produtos e um produto aparece em vários carrinhos. A tabela `itens_carrinho` resolve isso e guarda a quantidade.
 
@@ -65,6 +86,8 @@ erDiagram
     CLIENTES ||--o{ CARRINHOS : "monta"
     CARRINHOS ||--o{ ITENS_CARRINHO : "contém"
     PRODUTOS ||--o{ ITENS_CARRINHO : "aparece em"
+    CARRINHOS ||--o| COMPRAS : "vira"
+    CLIENTES ||--o{ COMPRAS : "faz"
 
     CLIENTES {
         bigint id PK
@@ -77,6 +100,9 @@ erDiagram
         varchar nome
         numeric preco
         int estoque
+        int estoque_minimo
+        int unidades_vendidas
+        boolean precisa_reposicao
     }
     CARRINHOS {
         bigint id PK
@@ -90,11 +116,21 @@ erDiagram
         bigint produto_id FK
         int quantidade
     }
+    COMPRAS {
+        bigint id PK
+        bigint carrinho_id FK
+        bigint cliente_id FK
+        numeric valor_total
+        date data_compra
+        boolean estornada
+        boolean venda_processada
+        boolean estorno_processado
+    }
 ```
 
 Como ler: `||--o{` é "um para muitos". Um cliente monta zero ou vários carrinhos, e cada carrinho é de exatamente um cliente. Um carrinho tem zero ou vários itens, e cada item é de um carrinho e de um produto.
 
-A compra não tem tabela própria: `POST /compra` finaliza o carrinho (`finalizado = true`), e os carrinhos finalizados de um cliente são o histórico das compras dele.
+
 
 ## Migrations
 
@@ -104,4 +140,8 @@ Todas existem em `src/main/resources/db/migration`.
 |---|---|---|
 | V1 | `V1__criar_clientes.sql` | Tabela `clientes` |
 | V2 | `V2__criar_produtos.sql` | Tabela `produtos` |
-| V3 | `V3__criar_carrinhos.sql` | Tabelas `carrinhos` e `itens_carrinho`, com as chaves estrangeiras |
+| V3 | `V3__criar_carrinhos.sql` | Tabela `carrinhos`, com a chave estrangeira para `clientes` |
+| V4 | `V4__criar_itens_carrinho.sql` | Tabela `itens_carrinho`, com as chaves estrangeiras |
+| V5 | `V5__criar_compras.sql` | Tabela `compras` |
+| V6 | `V6__estorno_de_compras.sql` | Coluna `compras.estornada` |
+| V7 | `V7__reposicao_e_ranking_de_produtos.sql` | Colunas `estoque_minimo`, `unidades_vendidas`, `precisa_reposicao` em `produtos` e as marcas de idempotência em `compras` |
