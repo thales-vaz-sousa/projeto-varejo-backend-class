@@ -1,6 +1,8 @@
 // Define o pacote da camada de regras de negócio.
 package api.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -25,6 +27,9 @@ import api.repository.ClienteRepository;
 @Service
 public class ClienteService {
 
+    // C2: log das operações críticas (INFO = deu certo; os WARN de regra violada saem no ApiExceptionHandler).
+    private static final Logger log = LoggerFactory.getLogger(ClienteService.class);
+
     private final ClienteRepository repository;
     private final CarrinhoRepository carrinhoRepository;
     private final ClienteMapper mapper;
@@ -37,7 +42,9 @@ public class ClienteService {
 
     // POST /cliente: monta a entidade, grava e devolve o cliente com o id gerado.
     public ClienteResponseDTO criar(ClienteRequestDTO dto) {
-        return mapper.toResponse(repository.save(mapper.toEntity(dto)));
+        Cliente salvo = repository.save(mapper.toEntity(dto));
+        log.info("Cliente {} cadastrado: {}", salvo.getId(), salvo.getNome());
+        return mapper.toResponse(salvo);
     }
 
     // GET /clientes: uma página de clientes, filtrando por nome e e-mail se vierem.
@@ -56,6 +63,7 @@ public class ClienteService {
     public ClienteResponseDTO atualizar(Long id, ClienteRequestDTO dto) {
         Cliente cliente = buscarEntidade(id);
         cliente.atualizar(dto.nome(), dto.email());
+        log.info("Cliente {} atualizado: {}", id, dto.nome());
         return mapper.toResponse(cliente);
     }
 
@@ -69,6 +77,7 @@ public class ClienteService {
                     + " tem carrinhos ou compras e não pode ser apagado");
         }
         repository.delete(cliente);
+        log.info("Cliente {} ({}) apagado", id, cliente.getNome());
     }
 
     // PUT /saldo-cliente: soma o valor ao saldo do cliente.
@@ -77,6 +86,7 @@ public class ClienteService {
         Cliente cliente = repository.findById(dto.clienteId())
                 .orElseThrow(() -> new ClienteNaoEncontradoException(dto.clienteId()));
         cliente.adicionarSaldo(dto.valor());
+        log.info("Saldo do cliente {} recarregado em {}: agora {}", cliente.getId(), dto.valor(), cliente.getSaldo());
         // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
         return mapper.toResponse(cliente);
     }

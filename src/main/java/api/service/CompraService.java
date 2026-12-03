@@ -4,6 +4,8 @@ package api.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -33,6 +35,9 @@ import api.repository.CompraRepository;
 // SITUAÇÃO: implementada.
 @Service
 public class CompraService {
+
+    // C2: log das operações críticas (INFO = deu certo; os WARN de regra violada saem no ApiExceptionHandler).
+    private static final Logger log = LoggerFactory.getLogger(CompraService.class);
 
     private final CompraRepository repository;
     private final CarrinhoRepository carrinhoRepository;
@@ -89,6 +94,15 @@ public class CompraService {
 
         // A data da compra quem decide é a API.
         Compra salva = repository.save(new Compra(carrinho, cliente, total, LocalDate.now()));
+        // Log estruturado: além da frase, os campos vão separados para o JSON (logs/gamestore.json),
+        // e dá para filtrar "todas as compras do cliente 3" sem ler texto.
+        log.atInfo()
+                .addKeyValue("evento", "compra.finalizada")
+                .addKeyValue("compraId", salva.getId())
+                .addKeyValue("clienteId", cliente.getId())
+                .addKeyValue("valorTotal", total)
+                .log("Compra {} finalizada: {} pagou {} (saldo restante {})",
+                        salva.getId(), cliente.getNome(), total, cliente.getSaldo());
         return mapper.toResponse(salva);
     }
 
@@ -119,6 +133,12 @@ public class CompraService {
         }
         compra.getCliente().adicionarSaldo(compra.getValorTotal());
         compra.estornar();
+        log.atInfo()
+                .addKeyValue("evento", "compra.estornada")
+                .addKeyValue("compraId", id)
+                .addKeyValue("clienteId", compra.getCliente().getId())
+                .addKeyValue("valorTotal", compra.getValorTotal())
+                .log("Compra {} estornada: {} devolvidos a {}", id, compra.getValorTotal(), compra.getCliente().getNome());
         return mapper.toResponse(compra);
     }
 

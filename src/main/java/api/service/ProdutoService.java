@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,9 @@ import api.repository.ProdutoRepository;
 @Service
 public class ProdutoService {
 
+    // C2: log das operações críticas (INFO = deu certo; os WARN de regra violada saem no ApiExceptionHandler).
+    private static final Logger log = LoggerFactory.getLogger(ProdutoService.class);
+
     private final ProdutoRepository repository;
     private final ProdutoMapper mapper;
 
@@ -43,7 +48,10 @@ public class ProdutoService {
         if (dto.nome() == null || dto.nome().isBlank() || dto.preco() == null || dto.estoque() == null) {
             throw new RegraDeNegocioException("R2: nome, preço e estoque são obrigatórios");
         }
-        return mapper.toResponse(repository.save(mapper.toEntity(dto)));
+        Produto salvo = repository.save(mapper.toEntity(dto));
+        log.info("Produto {} cadastrado: \"{}\" a {} com {} em estoque",
+                salvo.getId(), salvo.getNome(), salvo.getPreco(), salvo.getEstoque());
+        return mapper.toResponse(salvo);
     }
 
     // GET /produtos: uma página de produtos, com os filtros que vierem preenchidos.
@@ -66,6 +74,7 @@ public class ProdutoService {
     public ProdutoResponseDTO atualizar(Long id, ProdutoRequestDTO dto) {
         Produto produto = repository.findById(id).orElseThrow(() -> new ProdutoNaoEncontradoException(id));
         produto.atualizar(dto.nome(), dto.preco(), dto.estoque());
+        log.info("Produto {} atualizado: \"{}\" a {} com {} em estoque", id, dto.nome(), dto.preco(), dto.estoque());
         // Dentro do @Transactional, o Hibernate grava a mudança sozinho.
         return mapper.toResponse(produto);
     }
@@ -78,6 +87,7 @@ public class ProdutoService {
             repository.delete(produto);
             // flush força o DELETE agora, para o erro de chave estrangeira aparecer aqui.
             repository.flush();
+            log.info("Produto {} \"{}\" apagado", id, produto.getNome());
         } catch (DataIntegrityViolationException e) {
             // O produto já está em algum carrinho: apagar quebraria o histórico.
             throw new RegraDeNegocioException("O produto " + id + " está em carrinhos e não pode ser apagado");

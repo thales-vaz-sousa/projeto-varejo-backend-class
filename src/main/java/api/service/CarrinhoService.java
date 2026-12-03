@@ -3,6 +3,8 @@ package api.service;
 
 import java.time.LocalDate;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -36,6 +38,9 @@ import api.repository.ProdutoRepository;
 @Service
 public class CarrinhoService {
 
+    // C2: log das operações críticas (INFO = deu certo; os WARN de regra violada saem no ApiExceptionHandler).
+    private static final Logger log = LoggerFactory.getLogger(CarrinhoService.class);
+
     private final CarrinhoRepository repository;
     private final ClienteRepository clienteRepository;
     private final ProdutoRepository produtoRepository;
@@ -56,6 +61,7 @@ public class CarrinhoService {
                 .orElseThrow(() -> new ClienteNaoEncontradoException(dto.clienteId()));
         // A data de criação quem decide é a API.
         Carrinho salvo = repository.save(new Carrinho(cliente, LocalDate.now()));
+        log.info("Carrinho {} aberto para o cliente {}", salvo.getId(), cliente.getId());
         return mapper.toResponse(salvo);
     }
 
@@ -70,6 +76,7 @@ public class CarrinhoService {
         conferirEstoque(produto, carrinho.quantidadeDoProduto(produto.getId()) + dto.quantidade());
 
         carrinho.adicionarItem(produto, dto.quantidade());
+        log.info("Carrinho {}: +{} x produto {}", carrinhoId, dto.quantidade(), produto.getId());
         return mapper.toResponse(carrinho);
     }
 
@@ -83,6 +90,7 @@ public class CarrinhoService {
         // R1 de novo: a quantidade nova precisa caber no estoque.
         conferirEstoque(item.getProduto(), dto.quantidade());
         item.definirQuantidade(dto.quantidade());
+        log.info("Carrinho {}: produto {} agora com {} unidades", carrinhoId, produtoId, dto.quantidade());
         return mapper.toResponse(carrinho);
     }
 
@@ -93,6 +101,7 @@ public class CarrinhoService {
         if (!carrinho.removerItem(produtoId)) {
             throw new RecursoNaoEncontradoException("O produto " + produtoId + " não está no carrinho " + carrinhoId);
         }
+        log.info("Carrinho {}: produto {} retirado", carrinhoId, produtoId);
         return mapper.toResponse(carrinho);
     }
 
@@ -107,6 +116,7 @@ public class CarrinhoService {
     public void deletar(Long id) {
         Carrinho carrinho = buscarAberto(id);
         repository.delete(carrinho);
+        log.info("Carrinho {} apagado", id);
     }
 
     // GET /carrinho/{id}: devolve o carrinho com os itens e o total, ou 404.
