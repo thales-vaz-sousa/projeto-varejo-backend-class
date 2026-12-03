@@ -57,7 +57,8 @@ export function AoVivoPage() {
   const [alerta, setAlerta] = useState<string | null>(null)
   const [flash, setFlash] = useState<Record<number, number>>({})
   // "Limpar" só esconde as linhas até aqui nesta aba; o feed no servidor continua igual.
-  const [limpoAte, setLimpoAte] = useState(0)
+  // Guarda a sessão da API junto: se ela reiniciar, os ids recomeçam e o corte deixa de valer.
+  const [limpo, setLimpo] = useState<{ sessao: string | null; ate: number }>({ sessao: null, ate: 0 })
   const antesProdutos = useRef<Map<number, Produto> | null>(null)
 
   // Só eventos que chegaram com a página aberta tocam som e acendem o alerta (o histórico não).
@@ -70,7 +71,8 @@ export function AoVivoPage() {
       window.setTimeout(() => setAlerta((a) => (a === ultimoAlerta.texto ? null : a)), 6000)
     }
   }
-  const { eventos, online } = useFeedEventos(aoChegar)
+  const { eventos, online, sessao } = useFeedEventos(aoChegar)
+  const limpoAte = limpo.sessao === sessao ? limpo.ate : 0
 
   // Destaca no ranking os produtos cujo total de vendidos mudou (efeito do consumer).
   useEffect(() => {
@@ -156,7 +158,7 @@ export function AoVivoPage() {
               <a className="btn-ghost ml-2" href="/telao" target="_blank" rel="noopener" title="Abre só o feed, em tela cheia, numa aba nova">
                 ⧉ Telão
               </a>
-              <button className="btn-ghost" onClick={() => setLimpoAte(eventos.at(-1)?.id ?? 0)}>Limpar</button>
+              <button className="btn-ghost" onClick={() => setLimpo({ sessao, ate: eventos.at(-1)?.id ?? 0 })}>Limpar</button>
             </span>
           </div>
           <FeedTerminal eventos={eventos.filter((e) => e.id > limpoAte)} online={online} className="h-[420px] text-lg" />

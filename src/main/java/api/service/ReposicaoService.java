@@ -88,7 +88,7 @@ public class ReposicaoService {
                         .addKeyValue("estoque", produto.getEstoque())
                         .log("Repor \"{}\": restam {} (mínimo {})",
                                 produto.getNome(), produto.getEstoque(), produto.getEstoqueMinimo());
-                feed.registrar("alerta", "\"" + produto.getNome() + "\" chegou a " + produto.getEstoque()
+                feed.registrarAposCommit("alerta", "\"" + produto.getNome() + "\" chegou a " + produto.getEstoque()
                         + " un. (mínimo " + produto.getEstoqueMinimo() + "): hora de repor!");
             }
         }
@@ -98,7 +98,7 @@ public class ReposicaoService {
             compra.marcarVendaProcessada();
         }
         contar(evento.tipo(), "processado");
-        feed.registrar(estorno ? "estorno" : "processado", "compra #" + evento.compraId() + " "
+        feed.registrarAposCommit(estorno ? "estorno" : "processado", "compra #" + evento.compraId() + " "
                 + (estorno ? "estornada" : "processada") + " no ranking: " + String.join(", ", mudancas));
         log.info("Evento {} da compra {} processado: ranking e reposição atualizados", evento.tipo(), evento.compraId());
     }

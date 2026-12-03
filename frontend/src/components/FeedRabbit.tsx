@@ -59,6 +59,7 @@ export const prefixoEvento: Record<TipoEvento, string> = {
 export function useFeedEventos(novos?: (evs: EventoFeed[]) => void) {
   const [eventos, setEventos] = useState<EventoFeed[]>([])
   const [online, setOnline] = useState<boolean | null>(null)
+  const [sessaoAtual, setSessaoAtual] = useState<string | null>(null)
   const onNovos = useRef(novos)
   onNovos.current = novos
 
@@ -77,12 +78,14 @@ export function useFeedEventos(novos?: (evs: EventoFeed[]) => void) {
         setOnline(true)
         const primeira = sessao === null
         if (sessao !== null && p.sessao !== sessao) {
-          // A API reiniciou: os ids voltaram a 1. Recomeça do zero na próxima leitura.
-          sessao = p.sessao
+          // A API reiniciou: os ids voltaram a 1. Recomeça do zero na próxima leitura, que conta
+          // como primeira (o histórico novo não toca som nem acende alerta).
+          sessao = null
           cursor = 0
           setEventos([])
         } else {
           sessao = p.sessao
+          setSessaoAtual(p.sessao)
           if (p.eventos.length) {
             cursor = p.eventos[p.eventos.length - 1].id
             setEventos((ev) => [...ev, ...p.eventos].slice(-MAX_LINHAS))
@@ -102,7 +105,7 @@ export function useFeedEventos(novos?: (evs: EventoFeed[]) => void) {
     }
   }, [])
 
-  return { eventos, online }
+  return { eventos, online, sessao: sessaoAtual }
 }
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR')

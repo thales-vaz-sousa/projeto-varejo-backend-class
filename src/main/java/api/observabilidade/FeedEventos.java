@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import api.dto.EventoFeedDTO;
 
@@ -34,6 +36,21 @@ public class FeedEventos {
         buffer.addLast(new EventoFeedDTO(++ultimoId, Instant.now(), tipo, texto));
         while (buffer.size() > CAPACIDADE) {
             buffer.removeFirst();
+        }
+    }
+
+    // Dentro de uma transação, só registra depois do commit: se ela for desfeita, o painel
+    // não anuncia uma mudança que não aconteceu. Fora de transação, registra na hora.
+    public void registrarAposCommit(String tipo, String texto) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    registrar(tipo, texto);
+                }
+            });
+        } else {
+            registrar(tipo, texto);
         }
     }
 
