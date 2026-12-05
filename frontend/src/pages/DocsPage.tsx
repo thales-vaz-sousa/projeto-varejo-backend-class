@@ -2,6 +2,7 @@
 // API (src/main/java/api) e deste frontend. Pensada para estudo e para a apresentação.
 
 import type { ReactNode } from 'react'
+import { SimuladorFluxo } from '../components/SimuladorFluxo'
 
 const F = '#39ff14' // fósforo
 const D = '#1f8a0e' // fósforo apagado
@@ -73,7 +74,7 @@ function Rotulo({ x, y, t, cor = A, tam = 16, ancora = 'middle' }: { x: number; 
 
 function Diagrama({ vb, children, titulo }: { vb: string; children: ReactNode; titulo: string }) {
   return (
-    <div className="overflow-x-auto border-2 border-fosforo-dim bg-black/60 p-2">
+    <div className="tela-crt overflow-x-auto border-2 border-fosforo-dim bg-black/60 p-2">
       <svg viewBox={vb} className="min-w-[720px] w-full" role="img" aria-label={titulo}>
         <Marcadores />
         <rect width="100%" height="100%" fill="url(#grade)" />
@@ -256,6 +257,7 @@ export function DocsPage() {
 
       {/* ------------------------------------------------------------ 4. FLUXO DA COMPRA */}
       <Secao id="compra" fase={4} titulo="Fluxo de uma compra, ponta a ponta">
+        <SimuladorFluxo />
         <Diagrama vb="0 0 960 470" titulo="Diagrama de sequência da compra">
           {[
             { x: 70, t: 'FRONTEND', c: C },

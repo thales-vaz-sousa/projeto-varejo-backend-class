@@ -4,6 +4,9 @@ import { ClientesPage } from './pages/ClientesPage'
 import { CarrinhosPage } from './pages/CarrinhosPage'
 import { ComprasPage } from './pages/ComprasPage'
 import { DocsPage } from './pages/DocsPage'
+import { AoVivoPage } from './pages/AoVivoPage'
+import { MacacoPage } from './pages/MacacoPage'
+import { MacacoUI } from './components/MacacoUI'
 import { alternarMudo, estaMudo, som } from './sons'
 
 // Cada aba tem a sua rota (/, /jogadores, /inventario, /recibos, /docs), sem biblioteca de rotas:
@@ -13,11 +16,16 @@ const abas = [
   { id: 'clientes', titulo: 'Jogadores', icone: '☺', rota: '/jogadores' },
   { id: 'carrinhos', titulo: 'Inventário', icone: '◆', rota: '/inventario' },
   { id: 'compras', titulo: 'Recibos', icone: '✉', rota: '/recibos' },
+  { id: 'aovivo', titulo: 'Ao Vivo', icone: '📡', rota: '/ao-vivo' },
+  { id: 'macaco', titulo: 'Caos', icone: '🐵', rota: '/caos' },
   { id: 'docs', titulo: 'Docs', icone: '▤', rota: '/docs' },
 ] as const
 type Aba = (typeof abas)[number]['id']
 
-const abaDaUrl = (): Aba => abas.find((a) => a.rota === location.pathname)?.id ?? 'produtos'
+// Abas em que o Macaco do Caos pode entrar sozinho.
+const NAV_DO_MACACO: Aba[] = ['produtos', 'clientes', 'carrinhos', 'compras', 'aovivo']
+
+const abaDaUrl =(): Aba => abas.find((a) => a.rota === location.pathname)?.id ?? 'produtos'
 
 // Easter egg: digitar a palavra secreta em qualquer lugar fora de um campo liga o MODO TURBO.
 const SEGREDO = 'pixel'
@@ -39,6 +47,7 @@ export default function App() {
   const [mudo, setMudo] = useState(estaMudo())
   const [turbo, setTurbo] = useState(false)
   const [fichas, setFichas] = useState(0)
+  const [macaco, setMacaco] = useState<{ limite: number; id: number } | null>(null)
 
   useEffect(() => {
     let buffer = ''
@@ -85,15 +94,16 @@ export default function App() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <nav className="flex gap-2">
+          <nav className="flex flex-wrap gap-2">
             {abas.map((a) => (
               <button
                 key={a.id}
+                data-macaco-nav={NAV_DO_MACACO.includes(a.id) ? '' : undefined}
                 onClick={() => {
                   som.clique()
                   irPara(a.id)
                 }}
-                className={`border-2 px-3 py-2 font-pixel text-sm uppercase ${
+                className={`whitespace-nowrap border-2 px-3 py-2 font-pixel text-sm uppercase ${
                   aba === a.id
                     ? 'border-magenta bg-magenta text-black'
                     : 'border-fosforo-dim text-fosforo hover:border-fosforo'
@@ -120,11 +130,25 @@ export default function App() {
         </p>
       )}
 
-      {aba === 'produtos' && <ProdutosPage />}
-      {aba === 'clientes' && <ClientesPage />}
-      {aba === 'carrinhos' && <CarrinhosPage />}
-      {aba === 'compras' && <ComprasPage />}
-      {aba === 'docs' && <DocsPage />}
+      {/* data-macaco-area: só aqui dentro o Macaco do Caos pode clicar e digitar */}
+      <main data-macaco-area>
+        {aba === 'produtos' && <ProdutosPage />}
+        {aba === 'clientes' && <ClientesPage />}
+        {aba === 'carrinhos' && <CarrinhosPage />}
+        {aba === 'compras' && <ComprasPage />}
+        {aba === 'aovivo' && <AoVivoPage />}
+        {aba === 'macaco' && (
+          <MacacoPage
+            rodando={macaco !== null}
+            onSoltar={(limite) => {
+              setMacaco({ limite, id: Date.now() })
+              irPara('produtos')
+            }}
+          />
+        )}
+        {aba === 'docs' && <DocsPage />}
+      </main>
+      {macaco && <MacacoUI key={macaco.id} limite={macaco.limite} onFechar={() => setMacaco(null)} />}
 
       <footer className="mt-12 border-t-2 border-fosforo-dim pt-4 text-center text-lg text-fosforo-dim">
         © 199X GameStore · Seja gentil, rebobine a fita · <span className="blink">_</span>

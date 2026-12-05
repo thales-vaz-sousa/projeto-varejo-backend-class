@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
@@ -10,6 +10,10 @@
       rel="stylesheet"
     />
     <title>GameStore :: Locadora Retrô</title>
+    <script>
+      // Aplica o tema salvo antes da primeira pintura (sem piscar o tema errado).
+      document.documentElement.dataset.theme = localStorage.getItem('gamestore.tema') === 'light' ? 'light' : 'dark'
+    </script>
   </head>
   <body>
     <div id="root"></div>
