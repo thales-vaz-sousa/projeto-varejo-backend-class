@@ -15,6 +15,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import api.config.RabbitConfig;
 import api.dto.CompraEventoDTO;
 import api.model.Compra;
+import api.observabilidade.FeedEventos;
 
 // CAMADA: Messaging (Aula 12)
 // RESPONSABILIDADE: o lado que PUBLICA. O CompraService avisa "isto aconteceu" e segue a vida,
@@ -32,9 +33,12 @@ public class CompraEventoPublisher {
     private static final Logger log = LoggerFactory.getLogger(CompraEventoPublisher.class);
 
     private final RabbitTemplate rabbitTemplate;
+    // Painel "Ao Vivo": cada publicação (ou falha) vira uma linha do feed.
+    private final FeedEventos feed;
 
-    public CompraEventoPublisher(RabbitTemplate rabbitTemplate) {
+    public CompraEventoPublisher(RabbitTemplate rabbitTemplate, FeedEventos feed) {
         this.rabbitTemplate = rabbitTemplate;
+        this.feed = feed;
     }
 
     // Chamado pelo Spring depois do commit, em uma thread do eventosExecutor (AsyncConfig).
@@ -58,9 +62,14 @@ public class CompraEventoPublisher {
         try {
             rabbitTemplate.convertAndSend(RabbitConfig.EXCHANGE, "compra." + tipo, dto);
             log.info("Evento publicado: compra.{} (compra {})", tipo, compra.getId());
+            feed.registrar("publicado", "compra." + tipo + " → exchange " + RabbitConfig.EXCHANGE
+                    + " · compra #" + compra.getId() + " de " + compra.getCliente().getNome()
+                    + ", R$ " + compra.getValorTotal() + " (" + dto.itens().size() + " item(ns))");
         } catch (AmqpException e) {
             // A compra já está gravada no banco: o broker fora do ar não pode derrubar nada.
             log.warn("Não foi possível publicar compra.{} (compra {}): {}", tipo, compra.getId(), e.getMessage());
+            feed.registrar("falha", "não foi possível publicar compra." + tipo + " (compra #" + compra.getId()
+                    + "): broker fora do ar? A compra continua gravada.");
         }
     }
 }

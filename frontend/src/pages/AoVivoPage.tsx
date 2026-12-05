@@ -1,41 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, brl, type Compra, type Produto } from '../api'
+import { api, type Produto } from '../api'
 import { som } from '../sons'
+import { FeedTerminal, useFeedEventos, type EventoFeed } from '../components/FeedRabbit'
 
-// Painel "Ao Vivo": acompanha a API em tempo quase real (polling de 1,5 s) e transforma as
-// mudanças de estado em linhas de log estilo terminal. Mostra a C2 (health + métricas do
-// Actuator) e o efeito do consumer do RabbitMQ (unidadesVendidas / precisaReposicao).
-
-// 'rabbit'/'estorno' só para o que vem do consumer (delta de unidadesVendidas);
-// 'estoque' para mudanças síncronas (baixa na compra, devolução no estorno, saída do alerta).
-type Tipo = 'sistema' | 'api' | 'rabbit' | 'alerta' | 'estorno' | 'estoque'
-interface Linha {
-  id: number
-  hora: string
-  tipo: Tipo
-  txt: string
-}
-
-const corTipo: Record<Tipo, string> = {
-  sistema: 'text-fosforo-dim',
-  api: 'text-[#00e5ff]',
-  rabbit: 'text-fosforo',
-  alerta: 'text-magenta',
-  estorno: 'text-ambar',
-  estoque: 'text-[#b8ffb0]',
-}
-const prefixo: Record<Tipo, string> = {
-  sistema: '[SISTEMA]',
-  api: '[API]',
-  rabbit: '[RabbitMQ]',
-  alerta: '[REPOSIÇÃO]',
-  estorno: '[RabbitMQ]',
-  estoque: '[ESTOQUE]',
-}
+// Painel "Ao Vivo": health e métricas do Actuator (C2), o ranking (efeito do consumer) e o feed
+// de eventos do RabbitMQ (C★). O feed vem do servidor (GET /eventos, ver FeedRabbit), então toda
+// aba aberta mostra o mesmo histórico, inclusive uma aba aberta depois que o caos começou.
 
 const INTERVALO = 1500
-const agora = () => new Date().toLocaleTimeString('pt-BR')
 
 // Health e métricas do Actuator, pelo mesmo proxy /api do Vite.
 // 200 = UP; 503 = algum componente DOWN (o corpo ainda diz qual). Qualquer outra coisa é falha de coleta.
@@ -53,17 +26,22 @@ async function buscarMetrica(resultado: string) {
   return j.measurements.find((m) => m.statistic === 'COUNT')?.value ?? 0
 }
 
-// Um ciclo só: lê produtos e depois compras no mesmo tick, para comparar os dois com
-// a mesma fotografia e emitir as linhas na ordem certa (rota primeiro, consumer depois).
-async function buscarEstado() {
-  const produtos = await api.listarProdutos()
-  const compras = await api.listarCompras()
-  return { produtos, compras }
-}
 
 export function AoVivoPage() {
-  const estado = useQuery({ queryKey: ['aovivo', 'estado'], queryFn: buscarEstado, refetchInterval: INTERVALO })
-  const health = useQuery({ queryKey: ['aovivo', 'health'], queryFn: buscarHealth, refetchInterval: 3000, retry: false })
+  // refetchIntervalInBackground: continua atualizando com a aba em segundo plano (o macaco em outra aba).
+  const produtosQ = useQuery({
+    queryKey: ['aovivo', 'produtos'],
+    queryFn: () => api.listarProdutos(),
+    refetchInterval: INTERVALO,
+    refetchIntervalInBackground: true,
+  })
+  const health = useQuery({
+    queryKey: ['aovivo', 'health'],
+    queryFn: buscarHealth,
+    refetchInterval: 3000,
+    refetchIntervalInBackground: true,
+    retry: false,
+  })
   const metricas = useQuery({
     queryKey: ['aovivo', 'metricas'],
     queryFn: async () => ({
@@ -72,80 +50,42 @@ export function AoVivoPage() {
       r3: await buscarMetrica('r3_sem_saldo'),
     }),
     refetchInterval: 3000,
+    refetchIntervalInBackground: true,
     retry: false,
   })
 
-  const [linhas, setLinhas] = useState<Linha[]>([])
   const [alerta, setAlerta] = useState<string | null>(null)
   const [flash, setFlash] = useState<Record<number, number>>({})
-  const seq = useRef(0)
+  // "Limpar" só esconde as linhas até aqui nesta aba; o feed no servidor continua igual.
+  // Guarda a sessão da API junto: se ela reiniciar, os ids recomeçam e o corte deixa de valer.
+  const [limpo, setLimpo] = useState<{ sessao: string | null; ate: number }>({ sessao: null, ate: 0 })
   const antesProdutos = useRef<Map<number, Produto> | null>(null)
-  const antesCompras = useRef<Map<number, Compra> | null>(null)
-  const fim = useRef<HTMLDivElement>(null)
 
-  const log = (tipo: Tipo, txt: string) =>
-    setLinhas((ls) => [...ls.slice(-199), { id: ++seq.current, hora: agora(), tipo, txt }])
-
-  useEffect(() => {
-    if (!estado.data) return
-    const { produtos, compras } = estado.data
-
-    // 1) Lado síncrono: compras novas e estornos (resposta da rota).
-    const antesC = antesCompras.current
-    if (antesC) {
-      for (const c of compras) {
-        const old = antesC.get(c.id)
-        if (!old) {
-          log('api', `POST /compra → 200 · compra #${c.id} de ${c.clienteNome}, ${brl(c.valorTotal)} (commit feito, evento a caminho)`)
-        }
-        // Vale também para compra criada e estornada entre duas leituras (já aparece estornada).
-        if (c.estornada && (!old || !old.estornada)) {
-          log('api', `DELETE /compra/${c.id} → 200 · estorno de ${brl(c.valorTotal)} (saldo e estoque devolvidos)`)
-        }
-      }
+  // Só eventos que chegaram com a página aberta tocam som e acendem o alerta (o histórico não).
+  const aoChegar = (evs: EventoFeed[]) => {
+    if (evs.some((e) => e.tipo === 'processado')) som.moeda()
+    const ultimoAlerta = [...evs].reverse().find((e) => e.tipo === 'alerta')
+    if (ultimoAlerta) {
+      som.erro()
+      setAlerta(ultimoAlerta.texto)
+      window.setTimeout(() => setAlerta((a) => (a === ultimoAlerta.texto ? null : a)), 6000)
     }
-    antesCompras.current = new Map(compras.map((c) => [c.id, c]))
+  }
+  const { eventos, online, sessao } = useFeedEventos(aoChegar)
+  const limpoAte = limpo.sessao === sessao ? limpo.ate : 0
 
-    // 2) Produtos: estoque muda na rota (síncrono); vendidos muda no consumer (RabbitMQ).
-    const antesP = antesProdutos.current
-    if (!antesP) {
-      log('sistema', `Conectado. Monitorando ${produtos.length} produto(s) a cada ${INTERVALO / 1000}s. Faça uma compra em outra aba!`)
-    } else {
-      for (const p of produtos) {
-        const old = antesP.get(p.id)
-        if (!old) {
-          log('api', `POST /produto → 201 · "${p.nome}" entrou na prateleira`)
-          continue
-        }
-        if (p.estoque !== old.estoque) {
-          log('estoque', `"${p.nome}": estoque ${old.estoque} → ${p.estoque}`)
-        }
-        const dv = p.unidadesVendidas - old.unidadesVendidas
-        if (dv > 0) {
-          som.moeda()
-          log('rabbit', `compra.finalizada → consumer: "${p.nome}" +${dv} vendido(s), total ${p.unidadesVendidas} · ${p.precisaReposicao ? 'PRECISA REPOR' : 'reposição não necessária'}`)
-          setFlash((f) => ({ ...f, [p.id]: Date.now() }))
-        } else if (dv < 0) {
-          log('estorno', `compra.estornada → consumer: "${p.nome}" ${dv} vendido(s), total ${p.unidadesVendidas}`)
-          setFlash((f) => ({ ...f, [p.id]: Date.now() }))
-        }
-        if (!old.precisaReposicao && p.precisaReposicao) {
-          som.erro()
-          const msg = `"${p.nome}" chegou a ${p.estoque} un. (mínimo ${p.estoqueMinimo}): hora de repor!`
-          log('alerta', msg)
-          setAlerta(msg)
-          window.setTimeout(() => setAlerta((a) => (a === msg ? null : a)), 6000)
-        } else if (old.precisaReposicao && !p.precisaReposicao) {
-          log('estoque', `"${p.nome}" saiu do alerta de reposição (estoque ${p.estoque})`)
-        }
-      }
+  // Destaca no ranking os produtos cujo total de vendidos mudou (efeito do consumer).
+  useEffect(() => {
+    const produtos = produtosQ.data
+    if (!produtos) return
+    const antes = antesProdutos.current
+    if (antes) {
+      const agora = Date.now()
+      const mudou = produtos.filter((p) => antes.get(p.id) && antes.get(p.id)!.unidadesVendidas !== p.unidadesVendidas)
+      if (mudou.length) setFlash((f) => ({ ...f, ...Object.fromEntries(mudou.map((p) => [p.id, agora])) }))
     }
     antesProdutos.current = new Map(produtos.map((p) => [p.id, p]))
-  }, [estado.data])
-
-  useEffect(() => {
-    fim.current?.scrollIntoView({ block: 'nearest' })
-  }, [linhas])
+  }, [produtosQ.data])
 
   // Com a consulta em erro, o cache antigo NÃO vale como saúde atual.
   const comp = health.isError ? {} : (health.data?.components ?? {})
@@ -160,7 +100,7 @@ export function AoVivoPage() {
         { nome: 'PostgreSQL', st: comp.db?.status ?? '...' },
         { nome: 'RabbitMQ', st: comp.rabbit?.status ?? '...' },
       ]
-  const produtosAtuais = estado.data?.produtos ?? []
+  const produtosAtuais = produtosQ.data ?? []
   const ranking = [...produtosAtuais].sort((a, b) => b.unidadesVendidas - a.unidadesVendidas).slice(0, 6)
   const maxV = Math.max(1, ...ranking.map((p) => p.unidadesVendidas))
 
@@ -211,24 +151,17 @@ export function AoVivoPage() {
 
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
         <section className="card">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="titulo mb-0">📡 Feed de eventos</h2>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="titulo mb-0">📡 Feed do RabbitMQ</h2>
             <span className="flex items-center gap-2 text-lg text-fosforo-dim">
               <span className="blink inline-block h-2 w-2 rounded-full bg-magenta" /> AO VIVO
-              <button className="btn-ghost ml-2" onClick={() => setLinhas([])}>Limpar</button>
+              <a className="btn-ghost ml-2" href="/telao" target="_blank" rel="noopener" title="Abre só o feed, em tela cheia, numa aba nova">
+                ⧉ Telão
+              </a>
+              <button className="btn-ghost" onClick={() => setLimpo({ sessao, ate: eventos.at(-1)?.id ?? 0 })}>Limpar</button>
             </span>
           </div>
-          <div className="h-[420px] overflow-y-auto border-2 border-fosforo-dim bg-black p-3 text-lg leading-snug">
-            {linhas.map((l) => (
-              <p key={l.id} className={`${corTipo[l.tipo]} ${l.tipo === 'alerta' ? 'alerta-flash' : 'linha-nova'}`}>
-                <span className="text-fosforo-dim">{l.hora}</span> <b>{prefixo[l.tipo]}</b> {l.txt}
-              </p>
-            ))}
-            <p className="text-fosforo">
-              &gt; <span className="blink">█</span>
-            </p>
-            <div ref={fim} />
-          </div>
+          <FeedTerminal eventos={eventos.filter((e) => e.id > limpoAte)} online={online} className="h-[420px] text-lg" />
         </section>
 
         <section className="card">

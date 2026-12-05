@@ -19,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
+import api.observabilidade.FeedEventos;
 import api.config.RabbitConfig;
 import api.dto.CompraEventoDTO;
 import api.model.Carrinho;
@@ -35,7 +36,7 @@ class CompraEventoPublisherTest {
     @BeforeEach
     void preparar() {
         rabbit = mock(RabbitTemplate.class);
-        publisher = new CompraEventoPublisher(rabbit);
+        publisher = new CompraEventoPublisher(rabbit, new FeedEventos());
         Carrinho carrinho = carrinho(1, cliente(3, "João", "0"));
         carrinho.adicionarItem(produto(7, "Donkey Kong", "89.90", 5), 2);
         compra = compra(10, carrinho);

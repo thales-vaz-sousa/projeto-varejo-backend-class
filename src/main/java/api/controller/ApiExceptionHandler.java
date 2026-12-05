@@ -13,6 +13,7 @@ import java.util.List;
 // Importa o enum com os status HTTP conhecidos pelo Spring.
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 // Importa os DTOs de erro.
 import api.dto.CampoErroDTO;
 import api.dto.ErroDTO;
+import api.observabilidade.FeedEventos;
 // Importa a classe-mãe das exceções de "não encontrado".
 import api.service.RecursoNaoEncontradoException;
 // Importa a exceção das regras de negócio violadas.
@@ -60,6 +62,14 @@ public class ApiExceptionHandler {
     // C2: todo erro passa por aqui, então é aqui que ele vira log. 4xx = WARN (o pedido foi
     // recusado, a aplicação está bem: R1, R2, R3, 404...). 5xx = ERROR com stack trace (bug nosso).
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    // Painel "Ao Vivo": compras barradas (R1, R3...) e erros 500 também aparecem no feed.
+    // ObjectProvider: nos testes só da camada web (@WebMvcTest) o feed não existe, e tudo bem.
+    private final ObjectProvider<FeedEventos> feed;
+
+    public ApiExceptionHandler(ObjectProvider<FeedEventos> feed) {
+        this.feed = feed;
+    }
 
 
     // 404: trata a classe-mãe, então vale para toda exceção que herda dela --
@@ -138,6 +148,14 @@ public class ApiExceptionHandler {
         // nos segundos: "2026-10-06T19:30:00", sem os nanossegundos do relógio.
         if (status.is4xxClientError()) {
             log.warn("{} {} recusada com {}: {}", request.getMethod(), request.getRequestURI(), status.value(), mensagem);
+            // Só as compras: são elas que geram (ou deixariam de gerar) eventos no RabbitMQ.
+            if (request.getRequestURI().startsWith("/compra")) {
+                feed.ifAvailable(f -> f.registrar("recusada", request.getMethod() + " " + request.getRequestURI()
+                        + " → " + status.value() + " · " + mensagem + " (nenhum evento publicado)"));
+            }
+        } else if (status.is5xxServerError()) {
+            feed.ifAvailable(f -> f.registrar("erro", request.getMethod() + " " + request.getRequestURI()
+                    + " → " + status.value() + " · erro inesperado (veja o log da API)"));
         }
         ErroDTO erro = new ErroDTO(status.value(), status.getReasonPhrase(), mensagem,
                 request.getRequestURI(), LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS), campos);

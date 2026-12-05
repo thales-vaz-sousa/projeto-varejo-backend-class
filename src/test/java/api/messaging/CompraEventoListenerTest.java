@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import api.observabilidade.FeedEventos;
 import api.dto.CompraEventoDTO;
 import api.service.ReposicaoService;
 
@@ -23,7 +24,7 @@ class CompraEventoListenerTest {
         CompraEventoDTO evento = new CompraEventoDTO("FINALIZADA", 10L, 3L, BigDecimal.TEN,
                 List.of(new CompraEventoDTO.Item(7L, 1)), Instant.now());
 
-        new CompraEventoListener(service).receber(evento);
+        new CompraEventoListener(service, new FeedEventos()).receber(evento);
 
         verify(service).processar(evento);
     }

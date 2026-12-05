@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import api.observabilidade.FeedEventos;
 import api.dto.CompraEventoDTO;
 import api.model.Carrinho;
 import api.model.Compra;
@@ -32,6 +33,7 @@ class ReposicaoServiceTest {
     private CompraRepository compraRepository;
     private ProdutoRepository produtoRepository;
     private SimpleMeterRegistry metricas;
+    private FeedEventos feed;
     private ReposicaoService service;
 
     private Produto produto;
@@ -42,7 +44,8 @@ class ReposicaoServiceTest {
         compraRepository = mock(CompraRepository.class);
         produtoRepository = mock(ProdutoRepository.class);
         metricas = new SimpleMeterRegistry();
-        service = new ReposicaoService(compraRepository, produtoRepository, metricas);
+        feed = new FeedEventos();
+        service = new ReposicaoService(compraRepository, produtoRepository, metricas, feed);
 
         // estoque 5, mínimo 2: a compra de 2 unidades já baixou o estoque para 3 (como o CompraService faz).
         produto = produto(7, "Donkey Kong", "89.90", 5);
@@ -82,6 +85,7 @@ class ReposicaoServiceTest {
 
         assertThat(produto.getUnidadesVendidas()).isEqualTo(2);
         assertThat(contagem("FINALIZADA", "duplicado")).isEqualTo(1.0);
+        assertThat(feed.depois(0).eventos()).extracting(e -> e.tipo()).containsExactly("processado", "duplicado");
     }
 
     @Test
@@ -92,6 +96,8 @@ class ReposicaoServiceTest {
         service.processar(evento("FINALIZADA", 2));
 
         assertThat(produto.isPrecisaReposicao()).isTrue();
+        // O painel "Ao Vivo" recebe o alerta e o resultado do processamento.
+        assertThat(feed.depois(0).eventos()).extracting(e -> e.tipo()).containsExactly("alerta", "processado");
     }
 
     @Test

@@ -6,6 +6,7 @@ import { ComprasPage } from './pages/ComprasPage'
 import { DocsPage } from './pages/DocsPage'
 import { AoVivoPage } from './pages/AoVivoPage'
 import { MacacoPage } from './pages/MacacoPage'
+import { TelaoPage } from './pages/TelaoPage'
 import { MacacoUI } from './components/MacacoUI'
 import { alternarMudo, estaMudo, som } from './sons'
 
@@ -30,7 +31,12 @@ const abaDaUrl =(): Aba => abas.find((a) => a.rota === location.pathname)?.id ??
 // Easter egg: digitar a palavra secreta em qualquer lugar fora de um campo liga o MODO TURBO.
 const SEGREDO = 'pixel'
 
+// /telao: só o feed do RabbitMQ em tela cheia (para outra aba ou um segundo monitor).
 export default function App() {
+  return location.pathname === '/telao' ? <TelaoPage /> : <Loja />
+}
+
+function Loja() {
   const [aba, setAba] = useState<Aba>(abaDaUrl)
 
   useEffect(() => {
