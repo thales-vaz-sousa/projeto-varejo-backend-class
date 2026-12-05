@@ -74,7 +74,7 @@ export function SimuladorFluxo() {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="tela-crt overflow-x-auto">
         <svg viewBox="0 0 1030 110" className="w-full min-w-[720px]">
           <line x1="60" y1="55" x2="970" y2="55" stroke="#1f8a0e" strokeWidth="3" strokeDasharray="6 6" />
           {/* trecho já percorrido */}

@@ -74,7 +74,7 @@ function Rotulo({ x, y, t, cor = A, tam = 16, ancora = 'middle' }: { x: number; 
 
 function Diagrama({ vb, children, titulo }: { vb: string; children: ReactNode; titulo: string }) {
   return (
-    <div className="overflow-x-auto border-2 border-fosforo-dim bg-black/60 p-2">
+    <div className="tela-crt overflow-x-auto border-2 border-fosforo-dim bg-black/60 p-2">
       <svg viewBox={vb} className="min-w-[720px] w-full" role="img" aria-label={titulo}>
         <Marcadores />
         <rect width="100%" height="100%" fill="url(#grade)" />
