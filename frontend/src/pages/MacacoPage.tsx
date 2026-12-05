@@ -5,14 +5,14 @@ import { MacacoSVG } from '../components/MacacoSVG'
 // para continuar viva enquanto o macaco troca de aba.
 
 export function MacacoPage({ onSoltar, rodando }: { onSoltar: (limite: number) => void; rodando: boolean }) {
-  const [limite, setLimite] = useState(60)
+  const [limite, setLimite] = useState(300)
   return (
     <div data-macaco-ignore className="grid gap-6 md:grid-cols-[320px_1fr]">
       <div className="card flex flex-col items-center gap-4">
         <h2 className="titulo self-start">🐵 Macaco do Caos</h2>
-        <MacacoSVG agitado={false} className="h-40 w-40" />
+        <MacacoSVG pose="parado" className="h-40 w-40" />
         <div className="flex w-full gap-1">
-          {[30, 60, 100].map((q) => (
+          {[50, 150, 300, 500].map((q) => (
             <button
               key={q}
               disabled={rodando}
@@ -31,9 +31,15 @@ export function MacacoPage({ onSoltar, rodando }: { onSoltar: (limite: number) =
       <div className="card space-y-3 text-xl">
         <div className="border-2 border-dashed border-ambar p-3 text-lg text-ambar">
           ⚠ MODO DE TESTE AUTOMATIZADO: o macaco usa a própria interface, que só conversa com a API local
-          deste projeto (proxy <code>/api</code> → localhost:8080). Máximo de 100 ações por rajada, com uma pausa
-          de 300 a 700 ms entre elas.
+          deste projeto (proxy <code>/api</code> → localhost:8080). Máximo de 500 ações por rajada (nunca
+          infinito). Deixe esta aba na frente: se ela for para segundo plano, a rajada pausa até você voltar.
         </div>
+        <p>
+          <b className="text-magenta">Escalada exponencial:</b> começa com 300 a 700 ms entre as ações e, a cada{' '}
+          <b>onda</b> de 10 ações, fica 15% mais rápido, até o piso de 40 ms. Os valores enlouquecem junto (textos de
+          milhares de caracteres, números com 15 dígitos) e, a partir da onda 6, aparecem 🐒 mãos extras fazendo ações
+          em paralelo.
+        </p>
         <p>
           Ao soltar, um macaquinho assume o cursor e sai mexendo na loja <b className="text-magenta">de verdade</b>:
         </p>
